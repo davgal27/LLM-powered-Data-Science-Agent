@@ -1,5 +1,6 @@
 import json
 from agent.communication import setup_client, setup_response
+from agent.tool_manager import get_all_tools
 
 # Load configuration
 with open("config.json", "r") as file:
@@ -9,9 +10,8 @@ OPTIONS = {
     "temperature": model_config["temperature"],
     "seed": model_config["seed"]
 }
-
-# test instruction to see that it skips the 3 and obeys specific instructions
-TASK = "Say only what follows the exclamation mark: ! hello 12456"
+# test instruction 
+TASK = "Use the available tools to randomly select a game"
 
 messages = [
     {
@@ -20,8 +20,9 @@ messages = [
     }
 ]
 
+
+tools = get_all_tools()
 client = setup_client(model_config)
-
-response = setup_response(model_config, client, messages, OPTIONS)
-
+response = setup_response(model_config, client, messages, OPTIONS, tools)
 print(response.message.content)
+print(response.message.tool_calls)

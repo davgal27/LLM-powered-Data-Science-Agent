@@ -8,7 +8,7 @@ def setup_client(config):
     )   
 
 # setup response 
-def setup_response(config, client, messages, options, tools = None):
+def setup_response(config, client, messages, options, tools):
     return client.chat(
         model = config["model"],
         messages = messages,
