@@ -1,0 +1,20 @@
+name: cps3235
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - statsmodels
+  - plotly
+  - scikit-learn
+  - sympy
+  - jupyterlab
+  - pandas
+  - scipy
+  - numpy
+  - pillow
+  - openpyxl
+  - seaborn
+  - ipywidgets
+  - matplotlib
+  - beautifulsoup4
+  - requests
