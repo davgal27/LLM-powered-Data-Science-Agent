@@ -15,4 +15,4 @@ def setup_response(config, client, messages, options, tools):
         options = options,
         stream = False,
         tools = tools 
-)
+    )

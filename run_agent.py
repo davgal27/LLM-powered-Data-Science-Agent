@@ -24,5 +24,6 @@ messages = [
 tools = get_all_tools()
 client = setup_client(model_config)
 response = setup_response(model_config, client, messages, OPTIONS, tools)
+
 print(response.message.content)
 print(response.message.tool_calls)
