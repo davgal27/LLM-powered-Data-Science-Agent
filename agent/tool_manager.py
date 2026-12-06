@@ -28,7 +28,7 @@ def get_all_tools():
 
 # now, validate and if okay, execute 
 # reference from https://stackoverflow.com/questions/52114920/generating-validation-code-from-json-schema
-def validate_tool(tool_type, name, args):
+def tool_is_valid(tool_type, name, args):
     schema = TOOL_SPECS[tool_type][name]["function"]["parameters"]
 
     try:
@@ -37,5 +37,25 @@ def validate_tool(tool_type, name, args):
     
     except jsonschema.ValidationError as error:
         return False, error.message
+
+# reference from the provided notebook (thankyou)
+def dispatch_tool(tool_type, name, args):
+
+    if tool_type not in TOOLS:
+        return{"error": f"unknown category of tool: {tool_type}"}
+    
+    if name not in TOOLS[tool_type]:
+        return {"error": f"unknown name of tool: {name}"}
+    
+    if tool_is_valid(tool_type, name, args)[0] == True:
+        # its valid so dispatch it, now test for runtime errors
+        try:
+            return TOOLS[tool_type][name](**args)
+        except (ValueError, OSError) as error:
+            return {"error": str(error)}
+
+    else:
+        return {"error": tool_is_valid(tool_type, name, args)[1]} # access the error.message
+
 
 
