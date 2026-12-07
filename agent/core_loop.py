@@ -1,9 +1,11 @@
 import json 
 import os
 import ollama
+import httpx
 from agent.communication import setup_response
 from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS
 from agent.output_manager import log
+
 # agent loop adapted from step 7 of the provided notebook
 ''' pseudocode kept for ease of reference while implementing
 history = [user_request]
@@ -19,6 +21,7 @@ for step in range(MAX_STEPS):
         history.append(result)
 return "Step budget exhausted"
 '''
+
 MAX_STEPS = 12 
 def tool_call_is_text(answer):
     # checking if the tool calls list was updated was an initial idea,
@@ -44,23 +47,34 @@ def run_agent(task, system, config, client, options, output_dir, history = None)
     history.append({"role": "user", "content": task})
     print("USER:", task)
 
-    tools = get_all_tools()
+    allowed = config["allowed"]
+    tools = get_all_tools(allowed)
 
     #for step in range(MAX_STEPS):
     for step in range(MAX_STEPS):
 
-        #reply = model(history, tools) 
+        #reply = model(history, tools) -> make one LLM request
         try: 
             reply = setup_response(config, client, history, options, tools)
 
         except (ConnectionError, ollama.ResponseError) as err:
             to_write = {
                 "model": config["model"],
+                "step": step,
                 "error": str(err)
             }
             log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "model_error")
             raise RuntimeError(f"Could not get a reply from Ollama. Is the server "
                                f"running, and has the model been pulled? ({err})")
+
+        except httpx.TimeoutException as err:
+            to_write = {
+                "model": config["model"],
+                "step": step,
+                "error": str(err)
+            }
+            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "request_timeout")
+            raise # dont convert this into a timeout error to distinguish between the req and wallclock timeouts
 
         to_write = {
             "model": config["model"],
@@ -98,7 +112,7 @@ def run_agent(task, system, config, client, options, output_dir, history = None)
             # return "Stopped for another reason"
             return "Stopped for another reason", history
 
-        # for request in reply.tool_requests:
+        # for request in reply.tool_requests: -> execute every requested function
         for request in reply.message.tool_calls:
             name = request.function.name
             args = dict(request.function.arguments)

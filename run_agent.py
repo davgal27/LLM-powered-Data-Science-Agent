@@ -1,6 +1,7 @@
 import json
 import signal
 import os
+import httpx
 
 from agent.communication import setup_client
 from agent.core_loop import run_agent
@@ -42,7 +43,24 @@ def main():
         )
         signal.alarm(0)
 
+    # raised from coreloop
+    except RuntimeError as err:
+        signal.alarm(0)
+        print(str(err))
+        
+    # the req_timeout raised from coreloop
+    except httpx.TimeoutException as err:
+        signal.alarm(0)
+        print(f"Stopped: LLM request timed out. ({err})")
+
+    # wall clock error 
     except TimeoutError as err:
+        signal.alarm(0)
+        to_write = {
+            "model": model_config["model"],
+            "error": str(err)
+        }
+        log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "wallclock_timeout")
         print(str(err))
 
 

@@ -5,7 +5,7 @@ def setup_client(config):
     return ollama.Client(
         host = config["host"],
         trust_env = False,
-        req_timeout = config["timeout"]
+        req_timeout = config["req_timeout"]
     )   
 
 # setup response 

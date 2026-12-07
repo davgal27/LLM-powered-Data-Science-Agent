@@ -16,6 +16,7 @@ TOOL_SPECS = {
     "specialisation": SPECS_SPECS
 }
 
+
 def get_tool_type(name):
 
     for tool_type in TOOLS:
@@ -24,18 +25,20 @@ def get_tool_type(name):
 
     return None
 
-def get_all_tools():
+def get_all_tools(allowed):
     tools = []
 
     for tool_type in TOOL_SPECS:
-        for name in TOOL_SPECS[tool_type]:
-            spec = TOOL_SPECS[tool_type][name]
-            tools.append(spec)
+        if tool_type in allowed: # dont allow testing functions in production
+
+            for name in TOOL_SPECS[tool_type]:
+                spec = TOOL_SPECS[tool_type][name]
+                tools.append(spec)
 
     return tools
 
 # now, validate and if okay, execute 
-# reference and idea of using jsonschema from 
+# reference and idea of using jsonschema from below link
 # https://stackoverflow.com/questions/52114920/generating-validation-code-from-json-schema
 def validate_tool(tool_type, name, args):
     schema = TOOL_SPECS[tool_type][name]["function"]["parameters"]
@@ -48,7 +51,7 @@ def validate_tool(tool_type, name, args):
         return False, error.message
 
 # reference from the provided notebook (thankyou)
-def dispatch_tool(tool_type, name, args):
+def dispatch_tool(tool_type, name, args, allowed):
 
     if tool_type not in TOOLS:
         return{"error": f"unknown category of tool: {tool_type}"}, True
@@ -56,13 +59,23 @@ def dispatch_tool(tool_type, name, args):
     if name not in TOOLS[tool_type]:
         return {"error": f"unknown name of tool: {name}"}, True
     
+    if tool_type not in allowed:
+        return{"error": f"{tool_type} functions not allowed. adjust allowed tool list in config!"}, True
+    
     if validate_tool(tool_type, name, args)[0] == True:
         # its valid so dispatch it, now test for runtime errors
         try:
             return TOOLS[tool_type][name](**args), False
+        # we separate timeout because it is a subclass of OS error,
+        # the dispatcher could accidentaly catch the wall-clock timeout,
+        # stopping only the current tool instead of the entire agent (like it should be doing).
+        # ChatGPT noticed this issue, and I would not have realised this issue otherwise. 
+        except TimeoutError:
+            raise
+
         except (ValueError, OSError) as error:
             return {"error": str(error)}, True
-
+        
     else:
         return {"error": validate_tool(tool_type, name, args)[1]}, True # access the error.message
 

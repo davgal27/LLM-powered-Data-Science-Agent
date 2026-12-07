@@ -5,6 +5,6 @@
     "temperature": 0.0,
     "seed": 67,
     "req_timeout": 60,
-    "run_timeout": 300,
+    "wallclock_timeout": 300,
     "allowed": ["testing"]
 }
