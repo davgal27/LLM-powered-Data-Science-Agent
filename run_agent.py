@@ -2,6 +2,7 @@ import json
 import signal
 import os
 import httpx
+import pandas as pd
 
 from agent.communication import setup_client
 from agent.core_loop import run_agent
@@ -26,12 +27,29 @@ def main():
     # initialise output dir
     output_dir = initialise_output("output")
 
+    # Initialize context 
+    # TEMPORTARY TO DELETE ONCE CLI IMPLEMENTED
+    input_path = "data.csv" 
+    schema_path = "schema.json"
+
+    data = pd.read_csv(input_path)
+    with open(schema_path, "r") as file:
+        schema = json.load(file)
+
+    context = {
+        "data": data,
+        "schema": schema,
+        "output_dir": output_dir,
+        "data_audit": {}
+    }
+
+
     # setup instructions 
     task = "Use the available tools to randomly select a game"
     system = "You are an assistant that uses the available tools."
 
     # wallclock setting
-    max_timeout = model_config["wallckock_timeout"]
+    max_timeout = model_config["wallclock_timeout"]
     signal.signal(signal.SIGALRM, handle_timeout)
 
     # execute agent
@@ -47,7 +65,7 @@ def main():
     except RuntimeError as err:
         signal.alarm(0)
         print(str(err))
-        
+
     # the req_timeout raised from coreloop
     except httpx.TimeoutException as err:
         signal.alarm(0)
