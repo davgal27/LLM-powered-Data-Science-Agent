@@ -38,7 +38,7 @@ def tool_call_is_text(answer):
 
     return False # checks pass; it looks like a tool call because it is one 
 
-def run_agent(task, system, config, client, options, output_dir, history = None):
+def run_agent(task, system, config, client, options, output_dir, context , history = None):
     # history = [user_request]
     if history:
         history = list(history)
@@ -120,7 +120,7 @@ def run_agent(task, system, config, client, options, output_dir, history = None)
 
             tool_type = get_tool_type(name)
             # result = run_allowed_tool(request)
-            result, is_error = dispatch_tool(tool_type, name, args)
+            result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
 
             if is_error:
                 print("[ERROR]: ", json.dumps(result, ensure_ascii=False))

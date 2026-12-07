@@ -51,7 +51,7 @@ def validate_tool(tool_type, name, args):
         return False, error.message
 
 # reference from the provided notebook (thankyou)
-def dispatch_tool(tool_type, name, args, allowed):
+def dispatch_tool(tool_type, name, args, allowed, context):
 
     if tool_type not in TOOLS:
         return{"error": f"unknown category of tool: {tool_type}"}, True
@@ -63,9 +63,13 @@ def dispatch_tool(tool_type, name, args, allowed):
         return{"error": f"{tool_type} functions not allowed. adjust allowed tool list in config!"}, True
     
     if validate_tool(tool_type, name, args)[0] == True:
-        # its valid so dispatch it, now test for runtime errors
+        # its valid so dispatch it, now test for errors
         try:
-            return TOOLS[tool_type][name](**args), False
+            # testing functions dont need context
+            if tool_type == "testing":
+                return TOOLS[tool_type][name](**args), False
+            else:
+                return TOOLS[tool_type][name](context, **args), False
         # we separate timeout because it is a subclass of OS error,
         # the dispatcher could accidentaly catch the wall-clock timeout,
         # stopping only the current tool instead of the entire agent (like it should be doing).

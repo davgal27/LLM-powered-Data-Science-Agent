@@ -57,7 +57,7 @@ def main():
         signal.alarm(max_timeout)
         client = setup_client(model_config)
         answer, history = run_agent(
-            task, system, model_config, client, options, output_dir
+            task, system, model_config, client, options, output_dir, context
         )
         signal.alarm(0)
 
