@@ -58,25 +58,25 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             reply = setup_response(config, client, history, options, tools)
 
         except (ConnectionError, ollama.ResponseError) as err:
-            to_write = {
+            to_write_err = {
                 "model": config["model"],
                 "step": step,
                 "error": str(err)
             }
-            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "model_error")
+            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_err, "model_error")
             raise RuntimeError(f"Could not get a reply from Ollama. Is the server "
                                f"running, and has the model been pulled? ({err})")
 
         except httpx.TimeoutException as err:
-            to_write = {
+            to_write_err = {
                 "model": config["model"],
                 "step": step,
                 "error": str(err)
             }
-            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "request_timeout")
+            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_err, "request_timeout")
             raise # dont convert this into a timeout error to distinguish between the req and wallclock timeouts
 
-        to_write = {
+        to_write_trace = {
             "model": config["model"],
             "options": options,
             "step": step,
@@ -84,7 +84,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             "reply": reply.message
         }
 
-        log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "model_call")
+        log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_trace, "model_call")
 
         # history.append(reply) 
         history.append(reply.message)
@@ -122,6 +122,16 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             # result = run_allowed_tool(request)
             result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
 
+            to_write_trace = {
+                "step": step,
+                "tool_type": tool_type,
+                "name": name,
+                "args": args,
+                "observation": result,
+                "is_error": is_error
+            }
+            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_trace, "tool_call")
+
             # chatGPT suggestion to make this a dict for better readability over my original "proposed_action": (tool_type, name, args) in decision dict
             proposed_action = {
                 "tool_type": tool_type,
@@ -142,14 +152,6 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 else:
                     check_of_decision = None
 
-            to_write = {
-                "step": step,
-                "tool_type": tool_type,
-                "name": name,
-                "args": args,
-                "observation": result,
-                "is_error": is_error
-            }
             # LLM will be asked to give REASONING: <justification>, so we isolate that from the message content
             reasoning = None
 
@@ -168,7 +170,6 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 "check_of_decision": check_of_decision # evaluation of decision
             }
 
-            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "tool_call")
             log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
 
             #history.append(result)
