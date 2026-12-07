@@ -122,10 +122,19 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             # result = run_allowed_tool(request)
             result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
 
+            # chatGPT suggestion to make this a dict for better readability over my original "proposed_action": (tool_type, name, args) in decision dict
+            proposed_action = {
+                "tool_type": tool_type,
+                "name": name,
+                "args": args
+            }
+
             if is_error:
                 print("[ERROR]: ", json.dumps(result, ensure_ascii=False))
+                executed_action = None
             elif is_error == False:
                 print("PYTHON: ", json.dumps(result, ensure_ascii=False))
+                executed_action = proposed_action
 
             to_write = {
                 "step": step,
@@ -135,8 +144,26 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 "observation": result,
                 "is_error": is_error
             }
+            # LLM will be asked to give REASONING: <justification>, so we isolate that from the message content
+            reasoning = None
+
+            if reply.message.content:
+                if "REASONING:" in reply.message.content:
+                    reasoning = reply.message.content.split("REASONING:", 1)[1].strip()
+
+            decision = {
+                "step": step,
+                "observation": history,
+                "proposed_action": proposed_action,
+                "executed_action": executed_action,
+                "observed_outcome": result,
+                "reasoning": reasoning, # LLM will be instructed to give reasoning before choosing any tool 
+                "is_error": is_error,
+                "check_of_decision": None # evaluation of decision
+            }
 
             log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "tool_call")
+            log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
 
             #history.append(result)
             history.append({
