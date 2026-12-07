@@ -1,29 +1,51 @@
 import json
-from agent.communication import setup_client, setup_response
-from agent.tool_manager import get_all_tools
+import signal
+import os
 
-# Load configuration
-with open("config.json", "r") as file:
-    model_config = json.load(file)
+from agent.communication import setup_client
+from agent.core_loop import run_agent
+from agent.output_manager import initialise_output, log
 
-OPTIONS = {
-    "temperature": model_config["temperature"],
-    "seed": model_config["seed"]
-}
-# test instruction 
-TASK = "Use the available tools to randomly select a game"
+# Wall-clock timeout adapted from:
+# https://alexandra-zaharia.github.io/posts/function-timeout-in-python-signal/
+def handle_timeout(sig, frame):
+    raise TimeoutError("Wall Clock timeout exceeded!")
 
-messages = [
-    {
-        "role": "user",
-        "content": TASK
+
+def main():
+    # Load configuration
+    with open("config.json", "r") as file:
+        model_config = json.load(file)
+
+    options = {
+        "temperature": model_config["temperature"],
+        "seed": model_config["seed"]
     }
-]
+
+    # initialise output dir
+    output_dir = initialise_output("output")
+
+    # setup instructions 
+    task = "Use the available tools to randomly select a game"
+    system = "You are an assistant that uses the available tools."
+
+    # wallclock setting
+    max_timeout = model_config["wallckock_timeout"]
+    signal.signal(signal.SIGALRM, handle_timeout)
+
+    # execute agent
+    try:
+        signal.alarm(max_timeout)
+        client = setup_client(model_config)
+        answer, history = run_agent(
+            task, system, model_config, client, options, output_dir
+        )
+        signal.alarm(0)
+
+    except TimeoutError as err:
+        print(str(err))
 
 
-tools = get_all_tools()
-client = setup_client(model_config)
-response = setup_response(model_config, client, messages, OPTIONS, tools)
 
-print(response.message.content)
-print(response.message.tool_calls)
+if __name__ == "__main__":
+    main()

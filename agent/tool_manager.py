@@ -16,6 +16,14 @@ TOOL_SPECS = {
     "specialisation": SPECS_SPECS
 }
 
+def get_tool_type(name):
+
+    for tool_type in TOOLS:
+        if name in TOOLS[tool_type]:
+            return tool_type
+
+    return None
+
 def get_all_tools():
     tools = []
 
@@ -43,20 +51,20 @@ def validate_tool(tool_type, name, args):
 def dispatch_tool(tool_type, name, args):
 
     if tool_type not in TOOLS:
-        return{"error": f"unknown category of tool: {tool_type}"}
+        return{"error": f"unknown category of tool: {tool_type}"}, True
     
     if name not in TOOLS[tool_type]:
-        return {"error": f"unknown name of tool: {name}"}
+        return {"error": f"unknown name of tool: {name}"}, True
     
     if validate_tool(tool_type, name, args)[0] == True:
         # its valid so dispatch it, now test for runtime errors
         try:
-            return TOOLS[tool_type][name](**args)
+            return TOOLS[tool_type][name](**args), False
         except (ValueError, OSError) as error:
-            return {"error": str(error)}
+            return {"error": str(error)}, True
 
     else:
-        return {"error": validate_tool(tool_type, name, args)[1]} # access the error.message
+        return {"error": validate_tool(tool_type, name, args)[1]}, True # access the error.message
 
 
 

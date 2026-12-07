@@ -4,5 +4,7 @@
     "model": "qwen3:4b-instruct-2507-q4_K_M",
     "temperature": 0.0,
     "seed": 67,
-    "timeout": 300
+    "req_timeout": 60,
+    "run_timeout": 300,
+    "allowed": ["testing"]
 }
