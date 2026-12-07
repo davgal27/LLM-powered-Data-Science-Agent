@@ -132,9 +132,15 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             if is_error:
                 print("[ERROR]: ", json.dumps(result, ensure_ascii=False))
                 executed_action = None
+                check_of_decision = "The action was unsuccessful. Nothing to verify."
             elif is_error == False:
                 print("PYTHON: ", json.dumps(result, ensure_ascii=False))
                 executed_action = proposed_action
+
+                if "check_of_decision" in result: # each function returns a check in its result
+                    check_of_decision = result["check_of_decision"]
+                else:
+                    check_of_decision = None
 
             to_write = {
                 "step": step,
@@ -159,7 +165,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 "observed_outcome": result,
                 "reasoning": reasoning, # LLM will be instructed to give reasoning before choosing any tool 
                 "is_error": is_error,
-                "check_of_decision": None # evaluation of decision
+                "check_of_decision": check_of_decision # evaluation of decision
             }
 
             log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "tool_call")
