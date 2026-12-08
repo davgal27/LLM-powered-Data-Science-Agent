@@ -58,7 +58,9 @@ def log(output_file, to_write, event_kind = None):
         case _:
             raise ValueError(f"Unspoorted file extension: {file_ext}")
 # =========== cleaned_data.csv ===============================
-
+def gen_cleaned_data(context):
+    log(os.path.join(context["output_dir"], "cleaned_data.csv"), 
+        context["data"]) # this will be modified by the cleaning functions
 # =========== data_audit.json ==================================
 
 # ========== decision_log.josnl ===============================
