@@ -61,6 +61,7 @@ def log(output_file, to_write, event_kind = None):
 def gen_cleaned_data(context):
     log(os.path.join(context["output_dir"], "cleaned_data.csv"), 
         context["data"]) # this will be modified by the cleaning functions
+    
 # =========== data_audit.json ==================================
 def gen_data_audit(context):
     audit = {
@@ -70,6 +71,7 @@ def gen_data_audit(context):
     }
 
     log(os.path.join(context["output_dir"], "data_audit.json"), audit)
+
 # ========== decision_log.josnl ===============================
 def gen_decision_log(output_dir, step, history, proposed_action, executed_action, result,
                      reasoning, is_error, check_of_decision):
@@ -85,7 +87,10 @@ def gen_decision_log(output_dir, step, history, proposed_action, executed_action
     }
 
     log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
-# ============= summary.txt ===================================
+    
+# ============= summary.md ===================================
+def gen_summary(context, final_answer): # LLM will be instructed to give a summary as the final answer. 
+    log(os.path.join(context["output_dir"], "summary.md"), final_answer)
 
 # =============== results/ =====================================
 def initialise_output(output_dir):

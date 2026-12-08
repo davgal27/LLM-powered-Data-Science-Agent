@@ -75,20 +75,20 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
         # if reply.is_final_answer: 
         # Assume that if there is an answer with no tool calls its the final message (idea from chatGPT)
         if reply.message.content and not reply.message.tool_calls:
-            answer = reply.message.content
+            final_answer = reply.message.content
             
             # Below idea directly from notebook: 
             # Remove unwanted reasoning-like text that some models include
             # the model qwen3:4b-instruct-2507-q4_K_M does not have a thinking mode, so this is simply a preventive measure! 
-            if "</think>" in answer:
-                answer = answer.rsplit("</think>", 1)[-1].strip()
+            if "</think>" in final_answer:
+                final_answer = final_answer.rsplit("</think>", 1)[-1].strip()
             # small models have tendency to write the tool calls instead of calling them 
-            if tool_call_is_text(answer) == True:
+            if tool_call_is_text(final_answer) == True:
                 print("WARNING: the model wrote the tool call instead of executing it")
 
             # return reply.text
-            print("\nAGENT: ", answer)
-            return answer, history
+            print("\nFINAL ANSWER: ", final_answer)
+            return final_answer, history
 
         # if not reply.requests_tool:
         if not reply.message.tool_calls:
