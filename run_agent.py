@@ -1,6 +1,7 @@
 import json
 import signal
 import os
+import ollama
 import httpx
 import pandas as pd
 
@@ -66,19 +67,19 @@ def main():
         )
         signal.alarm(0) # cancel the countdown alarm
         
-        gen_cleaned_data(context)
-        gen_data_audit(context)
         gen_summary(context, final_answer)
 
     # raised from coreloop
-    except RuntimeError as err:
+    except (ConnectionError, ollama.ResponseError)  as err:
         signal.alarm(0)
-        print(str(err))
+        final_answer = (f"Could not get a reply from Ollama. Is the server "
+            f"running, and has the model been pulled? ({err})")
 
     # the req_timeout raised from coreloop
     except httpx.TimeoutException as err:
         signal.alarm(0)
-        print(f"Stopped: LLM request timed out. ({err})")
+
+        final_answer = f"Stopped: LLM request timed out. ({err})"
 
     # wall clock error 
     except TimeoutError as err:
@@ -86,8 +87,15 @@ def main():
         gen_llm_trace(output_dir, "wallclock_timeout", step = None, 
                       model_id = model_config["model"], error = str(err))
         
-        print(str(err))
+        final_answer = str(err)
 
+    # Final message
+    print("\nFINAL RESPONSE:", final_answer)
+    
+    # generate outputs 
+    gen_cleaned_data(context)
+    gen_data_audit(context)
+    gen_summary(context, final_answer)
 
 
 if __name__ == "__main__":

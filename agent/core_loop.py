@@ -59,8 +59,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
         except (ConnectionError, ollama.ResponseError) as err:
             gen_llm_trace(output_dir, "model_error", step,model_id=config["model"], messages=history, error=str(err))
-            raise RuntimeError(f"Could not get a reply from Ollama. Is the server "
-                               f"running, and has the model been pulled? ({err})")
+            raise 
 
         except httpx.TimeoutException as err:
             gen_llm_trace(output_dir, "request_timeout", step,model_id=config["model"], messages=history, error=str(err))
@@ -147,5 +146,4 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 "content": json.dumps(result, ensure_ascii = False)
             })
     #return "Step budget exhausted"
-    print("\nStopped: reached the maximum number of rounds.")
     return "Stopped: reached the maximum number of rounds.", history
