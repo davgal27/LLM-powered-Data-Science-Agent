@@ -1,6 +1,10 @@
 import json
 import time 
 import os 
+import hashlib  # for the SHA-256
+from datetime import datetime
+import platform # for py version
+from importlib.metadata import version, distributions # for lib versions
 from pathlib import Path
 
 
@@ -69,3 +73,54 @@ def log(output_file, to_write, event_kind = None):
 
         case _:
             raise ValueError(f"Unspoorted file extension: {file_ext}")
+
+def gen_decision_log(output_dir, step, history, proposed_action, executed_action, result,
+                     reasoning, is_error, check_of_decision):
+    decision = {
+        "step": step,
+        "observation": history,
+        "proposed_action": proposed_action,
+        "executed_action": executed_action,
+        "observed_outcome": result,
+        "reasoning": reasoning, # LLM will be instructed to give reasoning before choosing any tool 
+        "is_error": is_error,
+        "check_of_decision": check_of_decision # evaluation of decision
+    }
+
+    log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
+
+# ========== run_info.json  =======================================================
+
+def get_input_hash(input_path):
+    with open(input_path, "rb") as file: # rb-> read binary
+        return(hashlib.sha256(file.read()).hexdigest()) # hash as a 64-char hexadecimal string
+
+def gen_run_info(input_path, config, options, output_dir, max_steps):
+    run_info = {
+        "input-SHA-256": get_input_hash(input_path),
+        "run_date": str(datetime.now()),
+        "python_version": platform.python_version(),
+
+        # I tried finding a way to go about having these updated automatically when a new import is used,
+        # however did not find much about it. A library version might be subsequently left out due to this.
+        # ChatGPT suggested an alternative using importlib.metadata.distributions, however this would 
+        # write all packages in the conda environment, including those unused.  
+        "library_versions": {
+            # all libraries used which are not included in Standard library of python
+            "ollama": version("ollama"),
+            "httpx": version("httpx"),
+            "pandas": version("pandas"),
+            "jsonschema": version("jsonschema")
+        },
+
+        "specialization": "visualisation",
+        "random_seed": options["seed"],
+        "llm_provider": config["provider"],
+        "llm_model_id": config["model"],
+        "llm_parameters": options,
+        "call_budget": max_steps,
+        "request_timeout": config["req_timeout"],
+        "wallclock_timeout": config["wallclock_timeout"]
+    }
+    
+    log(os.path.join(output_dir, "run_info.json"), run_info)

@@ -5,8 +5,8 @@ import httpx
 import pandas as pd
 
 from agent.communication import setup_client
-from agent.core_loop import run_agent
-from agent.output_manager import initialise_output, log
+from agent.core_loop import run_agent, MAX_STEPS
+from agent.output_manager import initialise_output, log, generate_run_info
 
 # Wall-clock timeout adapted from:
 # https://alexandra-zaharia.github.io/posts/function-timeout-in-python-signal/
@@ -26,6 +26,9 @@ def main():
 
     # initialise output dir
     output_dir = initialise_output("output")
+
+    # initialize run info
+    generate_run_info(input_path, model_config, options, output_dir, MAX_STEPS)
 
     # Initialize context 
     # TEMPORTARY TO DELETE ONCE CLI IMPLEMENTED
