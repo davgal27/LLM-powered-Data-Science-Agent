@@ -1,13 +1,14 @@
 name: cps3235
 channels:
   - conda-forge
-  - defaults
 dependencies:
+  - python=3.11
   - statsmodels
   - plotly
   - scikit-learn
   - sympy
   - jupyterlab
+  - ipykernel
   - pandas
   - scipy
   - numpy
@@ -16,7 +17,9 @@ dependencies:
   - seaborn
   - ipywidgets
   - matplotlib
-  - beautifulsoup4
-  - requests
-  - ollama-python
   - jsonschema
+  - httpx
+  - pip
+  - pip:
+      - ollama>=0.5
+      - anthropic>=0.60

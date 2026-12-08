@@ -62,7 +62,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             gen_llm_trace(output_dir, "model_error", step,model_id=config["model"], messages=history, error=str(err))
             raise 
 
-        except httpx.TimeoutException as err:
+        except httpx.TimeoutException as err: # request timeout
             gen_llm_trace(output_dir, "request_timeout", step,model_id=config["model"], messages=history, error=str(err))
             raise # dont convert this into a timeout error to distinguish between the req and wallclock timeouts
 
