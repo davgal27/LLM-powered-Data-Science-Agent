@@ -4,7 +4,7 @@ import ollama
 import httpx
 from agent.communication import setup_response
 from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS
-from agent.output_manager import log
+from agent.output_manager import log, gen_decision_log, gen_llm_trace
 
 # agent loop adapted from step 7 of the provided notebook
 ''' pseudocode kept for ease of reference while implementing
@@ -58,33 +58,16 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             reply = setup_response(config, client, history, options, tools)
 
         except (ConnectionError, ollama.ResponseError) as err:
-            to_write_err = {
-                "model": config["model"],
-                "step": step,
-                "error": str(err)
-            }
-            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_err, "model_error")
+            gen_llm_trace(output_dir, "model_error", step,model_id=config["model"], messages=history, error=str(err))
             raise RuntimeError(f"Could not get a reply from Ollama. Is the server "
                                f"running, and has the model been pulled? ({err})")
 
         except httpx.TimeoutException as err:
-            to_write_err = {
-                "model": config["model"],
-                "step": step,
-                "error": str(err)
-            }
-            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_err, "request_timeout")
+            gen_llm_trace(output_dir, "request_timeout", step,model_id=config["model"], messages=history, error=str(err))
             raise # dont convert this into a timeout error to distinguish between the req and wallclock timeouts
 
-        to_write_trace = {
-            "model": config["model"],
-            "options": options,
-            "step": step,
-            "messages": history,
-            "reply": reply.message
-        }
-
-        log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_trace, "model_call")
+        # successfull model response    
+        gen_llm_trace(output_dir, "model_call", step, model_id=reply.model, messages=history, response=reply.message)
 
         # history.append(reply) 
         history.append(reply.message)
@@ -122,22 +105,15 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             # result = run_allowed_tool(request)
             result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
 
-            to_write_trace = {
-                "step": step,
-                "tool_type": tool_type,
-                "name": name,
-                "args": args,
-                "observation": result,
-                "is_error": is_error
-            }
-            log(os.path.join(output_dir, "llm_trace.jsonl"), to_write_trace, "tool_call")
-
-            # chatGPT suggestion to make this a dict for better readability over my original "proposed_action": (tool_type, name, args) in decision dict
+            # chatGPT suggestion to make this a dict for better readability over my original
+            # "proposed_action": (tool_type, name, args) in decision dict
             proposed_action = {
                 "tool_type": tool_type,
                 "name": name,
                 "args": args
             }
+            gen_llm_trace(output_dir, "tool_call", step, model_id = reply.model, proposed_action = proposed_action,
+                tool_error = result if is_error else None)
 
             if is_error:
                 print("[ERROR]: ", json.dumps(result, ensure_ascii=False))
@@ -159,18 +135,10 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 if "REASONING:" in reply.message.content:
                     reasoning = reply.message.content.split("REASONING:", 1)[1].strip()
 
-            decision = {
-                "step": step,
-                "observation": history,
-                "proposed_action": proposed_action,
-                "executed_action": executed_action,
-                "observed_outcome": result,
-                "reasoning": reasoning, # LLM will be instructed to give reasoning before choosing any tool 
-                "is_error": is_error,
-                "check_of_decision": check_of_decision # evaluation of decision
-            }
-
-            log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
+            gen_decision_log(
+                output_dir, step, history, proposed_action, executed_action, result, reasoning,
+                is_error, check_of_decision
+            )
 
             #history.append(result)
             history.append({

@@ -74,6 +74,7 @@ def log(output_file, to_write, event_kind = None):
         case _:
             raise ValueError(f"Unspoorted file extension: {file_ext}")
 
+# ========== decision_log.josnl ===============================
 def gen_decision_log(output_dir, step, history, proposed_action, executed_action, result,
                      reasoning, is_error, check_of_decision):
     decision = {
@@ -88,6 +89,21 @@ def gen_decision_log(output_dir, step, history, proposed_action, executed_action
     }
 
     log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
+
+# =========== llm _trace.jsonl =======================================================
+def gen_llm_trace(output_dir, event_kind, step, model_id=None, messages=None, response=None, 
+                    proposed_action=None, tool_error=None, error=None):
+    trace = {
+        "step": step,
+        "llm_model_id": model_id, #rather than config["model"] so that we get runtime model. 
+        "messages": messages, # request/prompt contents 
+        "response": response,
+        "parsed_proposed_action": proposed_action,
+        "rejected_or_failed_tool_requests": tool_error,
+        "error": error # model errors instead of tool errors
+    }
+
+    log(os.path.join(output_dir, "llm_trace.jsonl"), trace, event_kind) # event kind can be tool call or model call 
 
 # ========== run_info.json  =======================================================
 
