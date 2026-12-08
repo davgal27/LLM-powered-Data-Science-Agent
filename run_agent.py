@@ -6,7 +6,7 @@ import pandas as pd
 
 from agent.communication import setup_client
 from agent.core_loop import run_agent, MAX_STEPS
-from agent.output_manager import initialise_output, log, generate_run_info
+from agent.output_manager import initialise_output,gen_run_info, gen_cleaned_data, gen_data_audit, gen_summary, gen_llm_trace
 
 # Wall-clock timeout adapted from:
 # https://alexandra-zaharia.github.io/posts/function-timeout-in-python-signal/
@@ -27,14 +27,14 @@ def main():
     # initialise output dir
     output_dir = initialise_output("output")
 
-    # initialize run info
-    generate_run_info(input_path, model_config, options, output_dir, MAX_STEPS)
-
-    # Initialize context 
     # TEMPORTARY TO DELETE ONCE CLI IMPLEMENTED
     input_path = "data.csv" 
     schema_path = "schema.json"
 
+    # initialize run info
+    gen_run_info(input_path, model_config, options, output_dir, MAX_STEPS)
+
+    # Initialize context 
     data = pd.read_csv(input_path)
     original_row_count = len(data)
     with open(schema_path, "r") as file:
@@ -61,10 +61,14 @@ def main():
     try:
         signal.alarm(max_timeout)
         client = setup_client(model_config)
-        answer, history = run_agent(
+        final_answer, history = run_agent(
             task, system, model_config, client, options, output_dir, context
         )
-        signal.alarm(0)
+        signal.alarm(0) # cancel the countdown alarm
+        
+        gen_cleaned_data(context)
+        gen_data_audit(context)
+        gen_summary(context, final_answer)
 
     # raised from coreloop
     except RuntimeError as err:
@@ -79,11 +83,9 @@ def main():
     # wall clock error 
     except TimeoutError as err:
         signal.alarm(0)
-        to_write = {
-            "model": model_config["model"],
-            "error": str(err)
-        }
-        log(os.path.join(output_dir, "llm_trace.jsonl"), to_write, "wallclock_timeout")
+        gen_llm_trace(output_dir, "wallclock_timeout", step = None, 
+                      model_id = model_config["model"], error = str(err))
+        
         print(str(err))
 
 
