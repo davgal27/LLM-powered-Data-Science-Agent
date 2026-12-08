@@ -36,6 +36,7 @@ def main():
     schema_path = "schema.json"
 
     data = pd.read_csv(input_path)
+    original_row_count = len(data)
     with open(schema_path, "r") as file:
         schema = json.load(file)
 
@@ -43,7 +44,8 @@ def main():
         "data": data,
         "schema": schema,
         "output_dir": output_dir,
-        "data_audit": {}
+        "data_audit": {},
+        "original_row_count": original_row_count
     }
 
 

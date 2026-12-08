@@ -62,7 +62,14 @@ def gen_cleaned_data(context):
     log(os.path.join(context["output_dir"], "cleaned_data.csv"), 
         context["data"]) # this will be modified by the cleaning functions
 # =========== data_audit.json ==================================
+def gen_data_audit(context):
+    audit = {
+        "before_row_count": context["original_row_count"],
+        "after_row_count": len(context["data"]), # modified by cleaning,
+        **context["data_audit"]
+    }
 
+    log(os.path.join(context["output_dir"], "data_audit.json"), audit)
 # ========== decision_log.josnl ===============================
 def gen_decision_log(output_dir, step, history, proposed_action, executed_action, result,
                      reasoning, is_error, check_of_decision):
