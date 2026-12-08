@@ -33,7 +33,8 @@ TESTING_SPECS = {
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": []
+                "required": [],
+                "additionalProperties": False
             }
         }
     },
@@ -49,7 +50,8 @@ TESTING_SPECS = {
                     "x": {"type": "integer"},
                     "y": {"type": "integer"}
                 },
-                "required": ["x", "y"]
+                "required": ["x", "y"],
+                "additionalProperties": False
             }
         }
     }

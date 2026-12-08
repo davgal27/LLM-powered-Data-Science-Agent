@@ -20,8 +20,12 @@ def setup_response(config, client, messages, options, tools):
 
 # setup instructions 
 TASK = (
-    "choose a game!"
-    "Report the result returned by Python."
+    "Inspect the number of rows and columns in the dataset. "
+    "Remove exactly one row from the beginning of the dataset "
+    "using the available cleaning tool. "
+    "Then save the updated row count using the available "
+    "specialisation tool. "
+    "Report the results returned by Python."
 )
 
 SYSTEM = (
