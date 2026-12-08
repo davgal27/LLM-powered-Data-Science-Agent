@@ -90,6 +90,11 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
 
             # numerical assertion checking during the final answer
+            has_numerical_results = False # check if we need to perform numerical assertion in the first place
+            for value in what_python_gave.values():
+                if type(value) in (int, float):
+                    has_numerical_results = True
+                    break
             what_the_llm_gave = None
             if "NUMERICAL_RESULTS:" in final_answer:
                 try:
@@ -98,24 +103,28 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
                     # check if llm gave a dictionary, and if so, not an empty one (idea for these checks from chatGPt)
                     if not isinstance(what_the_llm_gave, dict): 
-                        final_answer += (f"Warning: numerical results invalid (not a dictionary!)")
+                        final_answer += (f"WARNING: numerical results invalid (not a dictionary!)")
 
                     elif what_the_llm_gave == {}: 
-                        final_answer += (f"Warning: the numerical results dictionary is empty!") 
-
+                        if has_numerical_results:
+                            final_answer += (f"\nWARNING: the numerical results dictionary is empty!") 
+                        else:
+                            final_answer += (f"\nNo numerical results to verify")
                     else: 
                         is_verified, unsupported_assertions = run_the_numbers(what_python_gave, what_the_llm_gave)
                         if is_verified == False:
                             final_answer += (f"\nWARNING: Unsupported numerical assertions: {unsupported_assertions}")
                         else:
-                            final_answer += "\nSUCCESS: All reported numerical assertions were verified by python."
+                            final_answer += "\nSUCCESS: All reported numerical results of the LLM match the python outputs."
 
                 except json.JSONDecodeError as err:
-                    final_answer += "\nWarning: model provided incorrect formatting for numerical results"
+                    final_answer += "\nWARNING: model provided incorrect formatting for numerical results"
             
-            else: 
-                final_answer += "\nWARNING: the model did not provide numerical results"
-
+            else:
+                if has_numerical_results: 
+                    final_answer += "\nWARNING: the model did not provide numerical results"
+                else:
+                    final_answer += "\nNo Numerical results to verify"
 
             # return reply.text
             return final_answer, history
@@ -153,9 +162,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 check_of_decision = "The action was unsuccessful. Nothing to verify."
             elif is_error == False:
                 what_python_gave.update(result) # update for when we verify numbers in the final answer
-                print("PYTHON RESPONSE:")
+                print("PYTHON OUTPUT:")
                 print(json.dumps(result, indent=4, ensure_ascii=False))
-                
+
                 executed_action = proposed_action
 
                 if "check_of_decision" in result: # each function returns a check in its result

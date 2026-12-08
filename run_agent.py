@@ -107,7 +107,8 @@ def main():
         final_answer = str(err)
 
     # Final message
-    print("\n========== FINAL RESPONSE: ==============", final_answer)
+    print("\n========== FINAL RESPONSE: ==============")
+    print(final_answer)
 
     # generate outputs 
     gen_cleaned_data(context)
@@ -115,7 +116,7 @@ def main():
     gen_summary(context, final_answer)
 
     print("\n========== OUTPUTS ==========")
-    print(f"Output files saved to: {output_dir}")   
+    print(f"Output files saved to: {output_dir}/")   
 
 if __name__ == "__main__":
     main()
