@@ -40,6 +40,8 @@ SYSTEM = (
     "If reporting numerical results, include them in a JSON "
     "dictionary at the end of your response, preceded by "
     "NUMERICAL_RESULTS:. "
-    "Use the exact keys and values returned by Python. "
+    "Copy numerical results directly from the dictionaries returned by Python. "
+    "Preserve the exact dictionary keys and numerical values. "
+    "Never rename, shorten or paraphrase dictionary keys. "
     "Do not surround the dictionary with Markdown code fences. " 
 ) 

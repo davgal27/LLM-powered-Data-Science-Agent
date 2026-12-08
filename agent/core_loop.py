@@ -45,7 +45,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     else:
         history = [{"role": "system", "content": system}]
     history.append({"role": "user", "content": task})
-    print("USER:", task)
+
+    print("\n========== TASK ==========")
+    print(task)
 
     allowed = config["allowed"]
     tools = get_all_tools(allowed)
@@ -105,6 +107,8 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                         is_verified, unsupported_assertions = run_the_numbers(what_python_gave, what_the_llm_gave)
                         if is_verified == False:
                             final_answer += (f"\nWARNING: Unsupported numerical assertions: {unsupported_assertions}")
+                        else:
+                            final_answer += "\nSUCCESS: All reported numerical assertions were verified by python."
 
                 except json.JSONDecodeError as err:
                     final_answer += "\nWarning: model provided incorrect formatting for numerical results"
@@ -125,7 +129,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
         for request in reply.message.tool_calls:
             name = request.function.name
             args = dict(request.function.arguments)
-            print(f"\nSTEP {step} | MODEL: {name}({args})")
+            print(f"\n========== STEP {step}/{MAX_STEPS} ==========")
+            print(f"MODEL REQUEST: {name}")
+            print(f"ARGUMENTS: {json.dumps(args)}")
 
             tool_type = get_tool_type(name)
             # result = run_allowed_tool(request)
@@ -147,7 +153,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 check_of_decision = "The action was unsuccessful. Nothing to verify."
             elif is_error == False:
                 what_python_gave.update(result) # update for when we verify numbers in the final answer
-                print("PYTHON: ", json.dumps(result, ensure_ascii=False))
+                print("PYTHON RESPONSE:")
+                print(json.dumps(result, indent=4, ensure_ascii=False))
+                
                 executed_action = proposed_action
 
                 if "check_of_decision" in result: # each function returns a check in its result

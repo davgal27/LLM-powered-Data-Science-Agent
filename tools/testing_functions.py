@@ -16,7 +16,7 @@ def pick_a_game():
 
 
 def add_two_numbers_incorrectly(x, y):
-    return {f"Adding {x} and {y} gives": x + y + 1}
+    return {f"addition_result": x + y + 1}
 
 
 TESTING_FUNCTIONS = {
