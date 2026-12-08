@@ -7,23 +7,7 @@ import platform # for py version
 from importlib.metadata import version, distributions # for lib versions
 from pathlib import Path
 
-
-def initialise_output(output_dir):
- # outputs/, and outputs/results for the specialization
-    os.makedirs(output_dir, exist_ok=True)
-    results_dir = os.path.join(output_dir, "results")
-    os.makedirs(results_dir, exist_ok=True)
-
-    # Initialise empty log files for the new run. Opening with w automatially clears it
-    # ChatGPT caught this issue with the code as I had logs of previous runs
-    file = open(os.path.join(output_dir, "llm_trace.jsonl"), "w")
-    file.close()
-
-    file = open(os.path.join(output_dir, "decision_log.jsonl"), "w")
-    file.close()
-
-    return output_dir
-
+# Logging function that all output generation will use 
 # make ollama objects json serialisable, so when we json dump it is compatible
 def make_compatible(obj):
     if hasattr(obj, "model_dump"):
@@ -73,6 +57,9 @@ def log(output_file, to_write, event_kind = None):
 
         case _:
             raise ValueError(f"Unspoorted file extension: {file_ext}")
+# =========== cleaned_data.csv ===============================
+
+# =========== data_audit.json ==================================
 
 # ========== decision_log.josnl ===============================
 def gen_decision_log(output_dir, step, history, proposed_action, executed_action, result,
@@ -89,6 +76,24 @@ def gen_decision_log(output_dir, step, history, proposed_action, executed_action
     }
 
     log(os.path.join(output_dir, "decision_log.jsonl"), decision, "decision")
+# ============= summary.txt ===================================
+
+# =============== results/ =====================================
+def initialise_output(output_dir):
+ # outputs/, and outputs/results for the specialization
+    os.makedirs(output_dir, exist_ok=True)
+    results_dir = os.path.join(output_dir, "results")
+    os.makedirs(results_dir, exist_ok=True)
+
+    # Initialise empty log files for the new run. Opening with w automatially clears it
+    # ChatGPT caught this issue with the code as I had logs of previous runs
+    file = open(os.path.join(output_dir, "llm_trace.jsonl"), "w")
+    file.close()
+
+    file = open(os.path.join(output_dir, "decision_log.jsonl"), "w")
+    file.close()
+
+    return output_dir
 
 # =========== llm _trace.jsonl =======================================================
 def gen_llm_trace(output_dir, event_kind, step, model_id=None, messages=None, response=None, 
@@ -106,7 +111,6 @@ def gen_llm_trace(output_dir, event_kind, step, model_id=None, messages=None, re
     log(os.path.join(output_dir, "llm_trace.jsonl"), trace, event_kind) # event kind can be tool call or model call 
 
 # ========== run_info.json  =======================================================
-
 def get_input_hash(input_path):
     with open(input_path, "rb") as file: # rb-> read binary
         return(hashlib.sha256(file.read()).hexdigest()) # hash as a 64-char hexadecimal string
