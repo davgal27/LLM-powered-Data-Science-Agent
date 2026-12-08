@@ -3,7 +3,7 @@ import os
 import ollama
 import httpx
 from agent.communication import setup_response
-from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS
+from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS, run_the_numbers
 from agent.output_manager import log, gen_decision_log, gen_llm_trace
 
 # agent loop adapted from step 7 of the provided notebook
@@ -50,8 +50,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     allowed = config["allowed"]
     tools = get_all_tools(allowed)
 
+    what_python_gave = {} # for number verification
     #for step in range(MAX_STEPS):
-    for step in range(MAX_STEPS):
+    for step in range(1, MAX_STEPS +1):
 
         #reply = model(history, tools) -> make one LLM request
         try: 
@@ -83,10 +84,36 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 final_answer = final_answer.rsplit("</think>", 1)[-1].strip()
             # small models have tendency to write the tool calls instead of calling them 
             if tool_call_is_text(final_answer) == True:
-                print("WARNING: the model wrote the tool call instead of executing it")
+                final_answer+=("WARNING: the model wrote the tool call instead of executing it")
+
+
+            # numerical assertion checking
+            what_the_llm_gave = None
+            if "NUMERICAL_RESULTS:" in final_answer:
+                try:
+                    #json load the split so that its saved as a dict instead of a string
+                    what_the_llm_gave = json.loads(final_answer.split("NUMERICAL_RESULTS:", 1)[-1].strip())
+
+                    # check if llm gave a dictionary, and if so, not an empty one (idea for these checks from chatGPt)
+                    if not isinstance(what_the_llm_gave, dict): 
+                        final_answer += (f"Warning: numerical results invalid (not a dictionary!)")
+
+                    elif what_the_llm_gave == {}: 
+                        final_answer += (f"Warning: the numerical results dictionary is empty!") 
+
+                    else: 
+                        is_verified, unsupported_assertions = run_the_numbers(what_python_gave, what_the_llm_gave)
+                        if is_verified == False:
+                            final_answer += (f"\nWARNING: Unsupported numerical assertions: {unsupported_assertions}")
+
+                except json.JSONDecodeError as err:
+                    final_answer += "\nWarning: model provided incorrect formatting for numerical results"
+            
+            else: 
+                final_answer += "\nWARNING: the model did not provide numerical results"
+
 
             # return reply.text
-            print("\nFINAL ANSWER: ", final_answer)
             return final_answer, history
 
         # if not reply.requests_tool:
@@ -98,7 +125,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
         for request in reply.message.tool_calls:
             name = request.function.name
             args = dict(request.function.arguments)
-            print(f"\nSTEP {step + 1} | MODEL: {name}({args})")
+            print(f"\nSTEP {step} | MODEL: {name}({args})")
 
             tool_type = get_tool_type(name)
             # result = run_allowed_tool(request)
@@ -119,6 +146,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 executed_action = None
                 check_of_decision = "The action was unsuccessful. Nothing to verify."
             elif is_error == False:
+                what_python_gave.update(result)
                 print("PYTHON: ", json.dumps(result, ensure_ascii=False))
                 executed_action = proposed_action
 
@@ -129,15 +157,12 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
             # LLM will be asked to give REASONING: <justification>, so we isolate that from the message content
             reasoning = None
-
             if reply.message.content:
                 if "REASONING:" in reply.message.content:
                     reasoning = reply.message.content.split("REASONING:", 1)[1].strip()
 
-            gen_decision_log(
-                output_dir, step, history, proposed_action, executed_action, result, reasoning,
-                is_error, check_of_decision
-            )
+            gen_decision_log(output_dir, step, history, proposed_action, executed_action, result, reasoning,
+                is_error, check_of_decision)
 
             #history.append(result)
             history.append({
