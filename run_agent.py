@@ -3,6 +3,7 @@ import signal
 import os
 import ollama
 import httpx
+from pathlib import Path
 import pandas as pd
 import argparse
 
@@ -47,6 +48,13 @@ def parse_cli_args():
     
     return parser.parse_args()
 
+# check for all input files (adapted from step 1 of the provided notebook)
+def is_missing(input_file):
+    if not Path(input_file).is_file():
+        return True
+    else:
+        return False
+
 # Wall-clock timeout adapted from:
 # https://alexandra-zaharia.github.io/posts/function-timeout-in-python-signal/
 def handle_timeout(sig, frame):
@@ -64,33 +72,49 @@ def main():
         "seed": model_config["seed"]
     }
 
-    # initialise things from the cli args 
-    output_dir = initialise_output(cli_args.output)
+    # initialise the files from the cli args 
     input_path = cli_args.input
     schema_path = cli_args.schema
 
-    # initialize run info
-    gen_run_info(input_path, model_config, options, output_dir, MAX_STEPS)
+    # now we setup 
+    try: 
+        # check you have everything needed to start
+        if is_missing(input_path):
+            raise FileNotFoundError(f"Dataset missing: {input_path}")
+        elif is_missing(schema_path):
+            raise FileNotFoundError(f"Schema missing: {schema_path}")    
 
-    # Initialize context 
-    data = pd.read_csv(input_path)
-    original_row_count = len(data)
-    with open(schema_path, "r") as file:
-        schema = json.load(file)
+        # Load dataset 
+        data = pd.read_csv(input_path)
+        original_row_count = len(data)
+        # load schema 
+        with open(schema_path, "r") as file:
+            schema = json.load(file)
 
-    context = {
-        "data": data,
-        "schema": schema,
-        "output_dir": output_dir,
-        "data_audit": {},
-        "original_row_count": original_row_count
-    }
+        # initialize output dir
+        output_dir = initialise_output(cli_args.output) 
 
-    # wallclock setting
-    max_timeout = model_config["wallclock_timeout"]
-    signal.signal(signal.SIGALRM, handle_timeout)
+        # initialize run info
+        gen_run_info(input_path, model_config, options, output_dir, MAX_STEPS)
 
-    # execute agent
+        # initialize context
+        context = {
+            "data": data,
+            "schema": schema,
+            "output_dir": output_dir,
+            "data_audit": {},
+            "original_row_count": original_row_count
+        }
+
+        # wallclock setting
+        max_timeout = model_config["wallclock_timeout"]
+        signal.signal(signal.SIGALRM, handle_timeout)
+
+    except Exception as error:
+        print(f"setup failed:{error}")
+        return
+
+    # setup done,  now execute agent
     try:
         signal.alarm(max_timeout)
         client = setup_client(model_config)
