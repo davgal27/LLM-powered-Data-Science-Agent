@@ -4,6 +4,7 @@ import os
 import ollama
 import httpx
 import pandas as pd
+import argparse
 
 from agent.communication import setup_client
 from agent.core_loop import run_agent, MAX_STEPS
@@ -35,6 +36,17 @@ SYSTEM = (
     "Do not surround the dictionary with Markdown code fences. " 
 ) 
 
+# create the CLI interface 
+# (https://www.geeksforgeeks.org/python/command-line-arguments-in-python/ used for reference and ideas)
+def parse_cli_args():
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument("--input", required = True)
+    parser.add_argument("--schema", required = True)
+    parser.add_argument("--output", required = True)
+    
+    return parser.parse_args()
+
 # Wall-clock timeout adapted from:
 # https://alexandra-zaharia.github.io/posts/function-timeout-in-python-signal/
 def handle_timeout(sig, frame):
@@ -42,6 +54,7 @@ def handle_timeout(sig, frame):
 
 
 def main():
+    cli_args = parse_cli_args()
     # Load configuration
     with open("config.json", "r") as file:
         model_config = json.load(file)
@@ -51,12 +64,10 @@ def main():
         "seed": model_config["seed"]
     }
 
-    # initialise output dir
-    output_dir = initialise_output("output")
-
-    # TEMPORTARY TO DELETE ONCE CLI IMPLEMENTED
-    input_path = "data.csv" 
-    schema_path = "schema.json"
+    # initialise things from the cli args 
+    output_dir = initialise_output(cli_args.output)
+    input_path = cli_args.input
+    schema_path = cli_args.schema
 
     # initialize run info
     gen_run_info(input_path, model_config, options, output_dir, MAX_STEPS)
@@ -74,8 +85,6 @@ def main():
         "data_audit": {},
         "original_row_count": original_row_count
     }
-
-
 
     # wallclock setting
     max_timeout = model_config["wallclock_timeout"]

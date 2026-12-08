@@ -87,7 +87,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 final_answer+=("WARNING: the model wrote the tool call instead of executing it")
 
 
-            # numerical assertion checking
+            # numerical assertion checking during the final answer
             what_the_llm_gave = None
             if "NUMERICAL_RESULTS:" in final_answer:
                 try:
@@ -146,7 +146,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 executed_action = None
                 check_of_decision = "The action was unsuccessful. Nothing to verify."
             elif is_error == False:
-                what_python_gave.update(result)
+                what_python_gave.update(result) # update for when we verify numbers in the final answer
                 print("PYTHON: ", json.dumps(result, ensure_ascii=False))
                 executed_action = proposed_action
 
