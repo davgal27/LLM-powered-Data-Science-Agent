@@ -63,7 +63,7 @@ def main():
             "data_audit": {
                 "clean_slate_audit": {}, # audit of the original dataset
                 "current_audit": {}, # most recent audt
-                "cleaning_history": {}, 
+                "cleaning_history": [], 
             }
         }
 

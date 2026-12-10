@@ -2,7 +2,7 @@ import json
 import os
 import ollama
 import httpx
-from agent.verification import check_cleaning_decision, numerical_verification
+from agent.verification import check_cleaning_decision, numerical_verification, check_specialisation_decision
 from tools.specialisation_functions import specialisation_complete
 from agent.communication import setup_response, CLEANING_PHASE_OVER, SPECIALISATION_PHASE_OVER
 from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS, run_the_numbers
@@ -67,7 +67,10 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
         })
     })
     current_phase = "cleaning"
-    what_python_gave = {} # for number verification
+
+    what_python_gave = {}
+    for audit_result in clean_slate_audit.values():
+        what_python_gave.update(audit_result["numerical_results"]) # for number verification
     #for step in range(MAX_STEPS):
     for step in range(1, MAX_STEPS +1):
 
@@ -169,8 +172,8 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 after_audit = audit(context)
                 context["data_audit"]["current_audit"] = after_audit # for phase transitions 
                 result["updated_audit"] = after_audit # to send to the LLM
-                # Critically check the cleaning decision
-                result["check_of_decision"] = check_cleaning_decision(current_audit, after_audit)
+                for audit_result in after_audit.values():
+                    what_python_gave.update(audit_result["numerical_results"])
 
             # chatGPT suggestion to make this a dict for better readability over my original
             # "proposed_action": (tool_type, name, args) in decision dict
@@ -187,17 +190,24 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 executed_action = None
                 check_of_decision = "The action was unsuccessful. Nothing to verify."
             elif is_error == False:
-                what_python_gave.update(result) # update for when we verify numbers in the final answer
+                what_python_gave.update(result.get("numerical_results", {})) # update for when we verify numbers in the final answer
                 print("PYTHON OUTPUT:")
                 print(json.dumps(result, indent=4, ensure_ascii=False))
 
                 executed_action = proposed_action
 
                 # for logging purposes 
-                if "check_of_decision" in result: # each function returns a check in its result
-                    check_of_decision = result["check_of_decision"]
+                if tool_type == "cleaning":
+                    check_of_decision = check_cleaning_decision(current_audit, after_audit)
+                    context["data_audit"]["cleaning_history"].append({
+                        "step": step,
+                        "action": proposed_action,
+                        "modifications": result["modifications"],
+                        "previous_row_count": result["previous_row_count"],
+                        "new_row_count": result["new_row_count"]
+                    })
                 else:
-                    check_of_decision = None
+                    check_of_decision = None # none for specialsation 
 
             # LLM will be asked to give REASONING: <justification>, so we isolate that from the message content
             reasoning = None

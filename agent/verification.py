@@ -1,3 +1,4 @@
+import json
 # verification file serves the following purposes: 
 # 1) numerically verify what the llm puts out with python
 # 2) to critically check the decisions the llm makes every stpe
@@ -5,11 +6,74 @@
     # the specialisation decisions
 
 
-# ALSO ADD NUMERICAL VERIFICATION HERE 
+# checking model generated numerical assertions by "running the numbers"
+def run_the_numbers(what_python_gave, what_the_llm_gave):
+    unsupported_assertions = {}
+
+    for operation, llm_number in what_the_llm_gave.items():
+        if type(llm_number) not in (int, float): # idea for check from chatGPT
+            unsupported_assertions[operation] = "Invalid numerical value"
+
+        elif operation not in what_python_gave:
+            unsupported_assertions[operation] = "warning: no supported evidence via python"
+
+        elif llm_number!= what_python_gave[operation]:
+            unsupported_assertions[operation] = {
+                "what_llm_gave:": llm_number,
+                "what_python_gave": what_python_gave[operation]
+            }
+
+    #return if there where any mismatches, if so, which they where 
+    if unsupported_assertions: # does the dictionary have anything in it?
+        return False, unsupported_assertions # false -> something did not match
+    else:
+        return True, unsupported_assertions
+    
+def numerical_verification(final_answer, what_python_gave):
+
+    # numerical assertion checking during the final answer
+    has_numerical_results = False # check if we need to perform numerical assertion in the first place
+    for value in what_python_gave.values():
+        if type(value) in (int, float):
+            has_numerical_results = True
+            break
+    what_the_llm_gave = None
+
+    if "NUMERICAL_RESULTS:" in final_answer:
+        try:
+            #json load the split so that its saved as a dict instead of a string
+            what_the_llm_gave = json.loads(final_answer.split("NUMERICAL_RESULTS:", 1)[-1].strip())
+
+            # check if llm gave a dictionary, and if so, not an empty one (idea for these checks from chatGPt)
+            if not isinstance(what_the_llm_gave, dict): 
+                final_answer += (f"WARNING: numerical results invalid (not a dictionary!)")
+
+            elif what_the_llm_gave == {}: 
+                if has_numerical_results:
+                    final_answer += (f"\nWARNING: the numerical results dictionary is empty!") 
+                else:
+                    final_answer += (f"\nNo numerical results to verify")
+            else: 
+                is_verified, unsupported_assertions = run_the_numbers(what_python_gave, what_the_llm_gave)
+                if is_verified == False:
+                    final_answer += (f"\nWARNING: Unsupported numerical assertions: {unsupported_assertions}")
+                else:
+                    final_answer += "\nSUCCESS: All reported numerical results of the LLM match the python outputs."
+
+        except json.JSONDecodeError as err:
+            final_answer += "\nWARNING: model provided incorrect formatting for numerical results"
+    
+    else:
+        if has_numerical_results: 
+            final_answer += "\nWARNING: the model did not provide numerical results"
+        else:
+            final_answer += "\nNo Numerical results to verify"
+
+    return final_answer
 
 # I assumed that by a critical check of the decision, we see that
 # the LLM actually resolved what it set out to resolve
-def check_cleaning_decision(before_audit, after_audit, result):
+def check_cleaning_decision(before_audit, after_audit):
     problems_resolved = {}
     problems_remaining = {}
     problems_introduced = {} # idea for this one from chatGPT
@@ -28,4 +92,18 @@ def check_cleaning_decision(before_audit, after_audit, result):
             if p not in problems_before:
                 problems_introduced[p] = problems_after[p]
 
-    
+    if problems_introduced:
+        assessment = "That LLM Decision was terribel, it introduced new prolems!"
+    elif problems_resolved:
+        assessment = "That LLM Decision was good, the detected problem was resolved"
+    elif problems_remaining:
+        assessment = "That LLM Decision was mediocre, it didnt fix the problem"
+    else: # if all 3 are empty
+        assessment = "No Cleaning was needed. Why did we clean? something must have gone wrong"
+
+    return {
+        "problems_resolved": problems_resolved,
+        "problems_remaining": problems_remaining,
+        "problems_introduced": problems_introduced,
+        "assessment": assessment
+    }
