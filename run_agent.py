@@ -59,8 +59,12 @@ def main():
             "data": data,
             "schema": schema,
             "output_dir": output_dir,
-            "data_audit": {},
-            "original_row_count": original_row_count
+            "original_row_count": original_row_count,
+            "data_audit": {
+                "clean_slate_audit": {}, # audit of the original dataset
+                "current_audit": {}, # most recent audt
+                "cleaning_history": {}, 
+            }
         }
 
         # wallclock setting

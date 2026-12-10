@@ -82,27 +82,3 @@ def dispatch_tool(tool_type, name, args, allowed, context):
         
     else:
         return {"error": validate_tool(tool_type, name, args)[1]}, True # access the error.message
-
-
-# checking model generated numerical assertions by "running the numbers"
-def run_the_numbers(what_python_gave, what_the_llm_gave):
-    unsupported_assertions = {}
-
-    for operation, llm_number in what_the_llm_gave.items():
-        if type(llm_number) not in (int, float): # idea for check from chatGPT
-            unsupported_assertions[operation] = "Invalid numerical value"
-
-        elif operation not in what_python_gave:
-            unsupported_assertions[operation] = "warning: no supported evidence via python"
-
-        elif llm_number!= what_python_gave[operation]:
-            unsupported_assertions[operation] = {
-                "what_llm_gave:": llm_number,
-                "what_python_gave": what_python_gave[operation]
-            }
-
-    #return if there where any mismatches, if so, which they where 
-    if unsupported_assertions: # does the dictionary have anything in it?
-        return False, unsupported_assertions # false -> something did not match
-    else:
-        return True, unsupported_assertions

@@ -2,10 +2,12 @@ import json
 import os
 import ollama
 import httpx
-from agent.communication import setup_response
+from agent.verification import check_cleaning_decision, numerical_verification
+from tools.specialisation_functions import specialisation_complete
+from agent.communication import setup_response, CLEANING_PHASE_OVER, SPECIALISATION_PHASE_OVER
 from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS, run_the_numbers
 from agent.output_manager import log, gen_decision_log, gen_llm_trace
-
+from tools.cleaning_functions import audit, problems_remain
 # agent loop adapted from step 7 of the provided notebook
 ''' pseudocode kept for ease of reference while implementing
 history = [user_request]
@@ -22,7 +24,11 @@ for step in range(MAX_STEPS):
 return "Step budget exhausted"
 '''
 
-MAX_STEPS = 12 
+MAX_STEPS = 12 # 8 cleaningm 3 specialization, 1 summary
+MAX_TOOLS_PER_STEP = 1 # currently experimenting with 1 to see if we will reach the req limit
+MAX_CLEANING_STEPS = 8
+MAX_SPECIALISATION_STEPS = 3 
+# having multiple tools per step may introduce some issues with stale decisions
 def tool_call_is_text(answer):
     # checking if the tool calls list was updated was an initial idea,
     # however that is also the case for the final answer; so that isnt a valid check
@@ -49,12 +55,52 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     print("\n========== TASK ==========")
     print(task)
 
-    allowed = config["allowed"]
-    tools = get_all_tools(allowed)
+    clean_slate_audit = audit(context)
+    context["data_audit"]["clean_slate_audit"] = clean_slate_audit
+    context["data_audit"]["current_audit"] = clean_slate_audit
 
+    history.append({ # would have forgotten to append history again if not for chatGPT suggestion
+        "role": "user",
+        "content": json.dumps({
+            "schema": context["schema"],
+            "initial_audit": clean_slate_audit
+        })
+    })
+    current_phase = "cleaning"
     what_python_gave = {} # for number verification
     #for step in range(MAX_STEPS):
     for step in range(1, MAX_STEPS +1):
+
+        # do we need to change fase ?
+        if current_phase == "cleaning":
+            do_any_remain, limitations = problems_remain(context["data_audit"]["current_audit"])
+
+            # cleaning is done if it is assumed to be done cleaning or if max cleaning steps reached
+            if do_any_remain == False or step > MAX_CLEANING_STEPS:
+                current_phase = "specialisation"
+                context["data_audit"]["limitations"] = limitations
+
+                history.append({
+                    "role": "user",
+                    "content": f"{CLEANING_PHASE_OVER}{json.dumps(limitations)}"
+                })
+
+        if current_phase == "specialisation":
+            if step == MAX_STEPS or specialisation_complete(context):
+                current_phase = "summary"
+                history.append({
+                    "role": "user",
+                    "content": f"{SPECIALISATION_PHASE_OVER}{json.dumps(limitations)}"
+                })
+        # expose only necessary tools 
+        if current_phase == "cleaning":
+            allowed = ["cleaning"]
+
+        elif current_phase == "specialisation":
+            allowed = ["specialisation"]
+        elif current_phase == "summary":
+            allowed = []
+        tools = get_all_tools(allowed)
 
         #reply = model(history, tools) -> make one LLM request
         try: 
@@ -75,8 +121,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
         history.append(reply.message)
 
         # if reply.is_final_answer: 
-        # Assume that if there is an answer with no tool calls its the final message (idea from chatGPT)
-        if reply.message.content and not reply.message.tool_calls:
+        if current_phase == "summary": 
             final_answer = reply.message.content
             
             # Below idea directly from notebook: 
@@ -88,44 +133,8 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             if tool_call_is_text(final_answer) == True:
                 final_answer+=("WARNING: the model wrote the tool call instead of executing it")
 
-
             # numerical assertion checking during the final answer
-            has_numerical_results = False # check if we need to perform numerical assertion in the first place
-            for value in what_python_gave.values():
-                if type(value) in (int, float):
-                    has_numerical_results = True
-                    break
-            what_the_llm_gave = None
-            if "NUMERICAL_RESULTS:" in final_answer:
-                try:
-                    #json load the split so that its saved as a dict instead of a string
-                    what_the_llm_gave = json.loads(final_answer.split("NUMERICAL_RESULTS:", 1)[-1].strip())
-
-                    # check if llm gave a dictionary, and if so, not an empty one (idea for these checks from chatGPt)
-                    if not isinstance(what_the_llm_gave, dict): 
-                        final_answer += (f"WARNING: numerical results invalid (not a dictionary!)")
-
-                    elif what_the_llm_gave == {}: 
-                        if has_numerical_results:
-                            final_answer += (f"\nWARNING: the numerical results dictionary is empty!") 
-                        else:
-                            final_answer += (f"\nNo numerical results to verify")
-                    else: 
-                        is_verified, unsupported_assertions = run_the_numbers(what_python_gave, what_the_llm_gave)
-                        if is_verified == False:
-                            final_answer += (f"\nWARNING: Unsupported numerical assertions: {unsupported_assertions}")
-                        else:
-                            final_answer += "\nSUCCESS: All reported numerical results of the LLM match the python outputs."
-
-                except json.JSONDecodeError as err:
-                    final_answer += "\nWARNING: model provided incorrect formatting for numerical results"
-            
-            else:
-                if has_numerical_results: 
-                    final_answer += "\nWARNING: the model did not provide numerical results"
-                else:
-                    final_answer += "\nNo Numerical results to verify"
-
+            final_answer = numerical_verification(final_answer, what_python_gave)
             # return reply.text
             return final_answer, history
 
@@ -134,8 +143,8 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             # return "Stopped for another reason"
             return "Stopped for another reason", history
 
-        # for request in reply.tool_requests: -> execute every requested function
-        for request in reply.message.tool_calls:
+        # for request in reply.tool_requests:
+        for index, request in enumerate(reply.message.tool_calls):
             name = request.function.name
             args = dict(request.function.arguments)
             print(f"\n========== STEP {step}/{MAX_STEPS} ==========")
@@ -143,8 +152,25 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             print(f"ARGUMENTS: {json.dumps(args)}")
 
             tool_type = get_tool_type(name)
+
+            # before running the tool, get the current audit
+            current_audit = context["data_audit"]["current_audit"]
+
             # result = run_allowed_tool(request)
-            result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
+            if index >= MAX_TOOLS_PER_STEP:
+                result = {"error": f"Only {MAX_TOOLS_PER_STEP} permitted per step! "
+                          " redo this request using the updated evidence"}
+                is_error = True
+            else:
+                result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
+            
+            # now we ran the tool, what changes did it make? run an audit to find out!
+            if not is_error and tool_type == "cleaning":
+                after_audit = audit(context)
+                context["data_audit"]["current_audit"] = after_audit # for phase transitions 
+                result["updated_audit"] = after_audit # to send to the LLM
+                # Critically check the cleaning decision
+                result["check_of_decision"] = check_cleaning_decision(current_audit, after_audit)
 
             # chatGPT suggestion to make this a dict for better readability over my original
             # "proposed_action": (tool_type, name, args) in decision dict
@@ -167,6 +193,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
                 executed_action = proposed_action
 
+                # for logging purposes 
                 if "check_of_decision" in result: # each function returns a check in its result
                     check_of_decision = result["check_of_decision"]
                 else:
