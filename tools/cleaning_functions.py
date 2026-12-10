@@ -26,25 +26,116 @@ def problems_remain(current_audit):
 # ========================================================
 
 def audit_types(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 def audit_missing_vals(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 def audit_duplicates(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 def audit_sus_values(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 def audit_consistency(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 def audit_misleading_assoc(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 def audit_time_dependencies(context):
-    pass
+    data = context["data"]
+    problems_found = {}
+    statistics = {}
+    numerical_results = {}
+
+    # Perform auditing here
+
+    return {
+        "found_problem": bool(problems_found),
+        "problems_found": problems_found,
+        "current_row_count": len(data),
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
 
 # ========================================================
@@ -52,26 +143,89 @@ def audit_time_dependencies(context):
 # ========================================================
 
 def clean_types(context):
-    pass
+    data = context["data"]
+    previous_row_count = len(data)
+    actions = {}
+    modifications = {}
+    numerical_results = {}
+
+    # Perform cleaning here
+
+    return {
+        "actions": actions,
+        "modifications": modifications,
+        "previous_row_count": previous_row_count,
+        "new_row_count": len(context["data"]),
+        "numerical_results": numerical_results
+    }
 
 def clean_missing_vals(context):
-    pass
+    data = context["data"]
+    previous_row_count = len(data)
+    actions = {}
+    modifications = {}
+    numerical_results = {}
+
+    # Perform cleaning here
+
+    return {
+        "actions": actions,
+        "modifications": modifications,
+        "previous_row_count": previous_row_count,
+        "new_row_count": len(context["data"]),
+        "numerical_results": numerical_results
+    }
 
 def clean_duplicates(context):
-    pass
+    data = context["data"]
+    previous_row_count = len(data)
+    actions = {}
+    modifications = {}
+    numerical_results = {}
+
+    # Perform cleaning here
+
+    return {
+        "actions": actions,
+        "modifications": modifications,
+        "previous_row_count": previous_row_count,
+        "new_row_count": len(context["data"]),
+        "numerical_results": numerical_results
+    }
 
 def clean_sus_values(context):
-    pass
+    data = context["data"]
+    previous_row_count = len(data)
+    actions = {}
+    modifications = {}
+    numerical_results = {}
+
+    # Perform cleaning here
+
+    return {
+        "actions": actions,
+        "modifications": modifications,
+        "previous_row_count": previous_row_count,
+        "new_row_count": len(context["data"]),
+        "numerical_results": numerical_results
+    }
 
 def clean_consistency(context):
-    pass
+    data = context["data"]
+    previous_row_count = len(data)
+    actions = {}
+    modifications = {}
+    numerical_results = {}
 
-def clean_misleading_assoc(context):
-    pass
+    # Perform cleaning here
 
-def clean_time_dependencies(context):
-    pass
-
+    return {
+        "actions": actions,
+        "modifications": modifications,
+        "previous_row_count": previous_row_count,
+        "new_row_count": len(context["data"]),
+        "numerical_results": numerical_results
+    }
 
 CLEANING_FUNCTIONS = {
     "clean_types": clean_types,
@@ -79,8 +233,6 @@ CLEANING_FUNCTIONS = {
     "clean_duplicates": clean_duplicates,
     "clean_sus_values": clean_sus_values,
     "clean_consistency": clean_consistency,
-    "clean_misleading_assoc": clean_misleading_assoc,
-    "clean_time_dependencies": clean_time_dependencies
 }
 CLEANING_SPECS = {
     
