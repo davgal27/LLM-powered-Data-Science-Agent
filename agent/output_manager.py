@@ -99,13 +99,18 @@ def initialise_output(output_dir):
     results_dir = os.path.join(output_dir, "results")
     os.makedirs(results_dir, exist_ok=True)
 
-    # Initialise empty log files for the new run. Opening with w automatially clears it
+    # Initialise empty log files for the a second run. Opening with w automatially clears it
     # ChatGPT caught this issue with the code as I had logs of previous runs
     file = open(os.path.join(output_dir, "llm_trace.jsonl"), "w")
     file.close()
 
     file = open(os.path.join(output_dir, "decision_log.jsonl"), "w")
     file.close()
+
+    # also clear results similarly
+    for file in Path(results_dir).iterdir():
+        if file.is_file():
+            file.unlink()
 
     return output_dir
 

@@ -110,6 +110,16 @@ def main():
         
         final_answer = str(err)
 
+    except Exception as err: # idea from chatGPT to handle unexpected exceptions
+        signal.alarm(0)
+        final_answer = f"Stopped: unexpected error. ({err})"
+        gen_llm_trace(
+            output_dir,
+            "unexpected_error",
+            step=None,
+            model_id=model_config["model"],
+            error=str(err)
+        )
     # Final message
     print("\n========== FINAL RESPONSE: ==============")
     print(final_answer)

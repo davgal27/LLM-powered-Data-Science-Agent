@@ -5,6 +5,5 @@
     "temperature": 0.0,
     "seed": 67,
     "req_timeout": 60,
-    "wallclock_timeout": 300,
-    "allowed": ["cleaning", "specialisation"]
+    "wallclock_timeout": 300
 }
