@@ -1,4 +1,5 @@
 import math
+import pandas as pd
 def audit(context): # audit wrapper func
     results = {}
 
@@ -53,26 +54,45 @@ def audit_types(context):
                     valid_count += 1
 
             elif expected_type == "integer":
-                if isinstance(value, int):
-                    if math.isfinite(value) and value % 1 == 0:
+                if isinstance(value, (float,int)): # concept of checking both floats and int recommended by chatGPT
+                    if value % 1 == 0: # we might have a float which is a valid integer (eg 100.0)
                         valid_count += 1
 
             elif expected_type == "float":
-                if isinstance(value, float):
-                    if math.isfinite(value):
+                if isinstance(value, (float, int)):
                         valid_count += 1
 
             elif expected_type == "float_nullable":
-                if isinstance(value, (null, float)):
-                    if math.isfinite(value):
+                if isinstance(value, (float, int)):
                         valid_count += 1
 
-            elif expected_type == "date":
+            elif expected_type == "date": # implementation assisted through chatGPT
+                try:
+                    pd.to_datetime(value, format="%Y-%m-%d")
+                    valid_count += 1
+                except ValueError:
+                    pass
 
             elif expected_type == "boolean_as_0_1":
-
+                if isinstance(value, (int, float)):
+                    if value in [0, 1]:
+                        valid_count += 1
         
         invalid_count = checked_values - valid_count
+
+        # now populate the return
+        statistics[name] = {
+            "expected_type": expected_type,
+            "actual_type": actual_type,
+            "checked_values": checked_values,
+            "valid_count": valid_count,
+            "invalid_count": invalid_count
+        }
+
+        if invalid_count > 0:
+            problems_found[f"{name}_type_mismatch"] = statistics[name]
+        
+        numerical_results[f"{name}_invalid_type_count"] = invalid_count
 
     return {
         "found_problem": bool(problems_found),
