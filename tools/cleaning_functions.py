@@ -173,6 +173,7 @@ def audit_duplicates(context):
         "exact_duplicate_count": exact_duplicates_count,
         "conflicting_key_duplicate_count": pk_duplicates_count
     }
+
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
@@ -181,13 +182,117 @@ def audit_duplicates(context):
         "numerical_results": numerical_results
     }
 
+
+# general strucutre (like 2 seperate for loops) was layed out in a conversation
+# with chatGPT, specific details are my own
 def audit_sus_values(context):
     data = context["data"]
     problems_found = {}
     statistics = {}
     numerical_results = {}
 
-    # Perform auditing here
+    # we distinguish between:
+    # 1) range violations (eg: a series released in 2030, or in the 1500s)
+    # 2) outliers. The LLM decides on whether these are to keep or not 
+
+    # first, what defines a range violation?
+    valid_ranges = {
+        "release_year": (1900, None),
+        "active_accounts": (0, None),
+        "season_number": (1, None),
+        "spotlight_week": (0, 1), # yes or no 
+        "marketing_index": (0, 100), # marketing index seems to be capped at 100
+        "social_mentions": (0, None),
+        "user_rating": (0, 10), # 0-10
+        "completion_rate": (0, 1), # only 11 rows where above 1, clearly range was meant to be 0-1
+        "watch_hours": (0, None),
+        "next_week_watch_hours": (0, None),
+        "following_week_buzz": (None, None)
+    }
+
+    # secondly, what defines an outlier?
+    outliers = {}
+    
+    for name in valid_ranges: 
+        lower_bound, upper_bound = valid_ranges[name]
+
+        # spitlight_week is a yes or no, cant find outliers
+        if name == "spotlight_week":
+            continue
+        else:
+            # chatGPT suggestion I should have caught: 
+            # exclude invalid values from influencing the bounds
+            valid_values = []
+            for value in data[name].dropna():
+                try:
+                    num = float(value)
+                except (ValueError, TypeError):
+                    continue
+
+                # if any of these fails, continue; its invalid
+                if math.isfinite(num) == False:
+                    continue
+                elif lower_bound != None and num < lower_bound:
+                    continue
+                elif upper_bound != None and num > upper_bound:
+                    continue
+
+                valid_values.append(num)
+
+            values = pd.Series(valid_values)
+
+            if len(values) == 0:
+                continue
+
+            q1 = values.quantile(0.25)
+            q3 = values.quantile(0.75)
+            iqr = q3 - q1
+
+            lower_bound = q1 - 1.5 * iqr # tukey fences 
+            upper_bound = q3 + 1.5 * iqr
+
+            outliers[name] = (lower_bound, upper_bound)
+
+    # now count occurences of range violations, and outliers 
+    for name in valid_ranges:
+        lower_bound, upper_bound = valid_ranges[name]
+
+        violation_count = 0
+        outlier_count = 0
+        for value in data[name].dropna():
+            try:
+                num = float(value)
+            except (ValueError, TypeError):
+                continue
+
+            if not math.isfinite(num):
+                violation_count += 1
+            elif lower_bound != None and num < lower_bound:
+                violation_count += 1
+            if upper_bound != None and num > upper_bound:
+                violation_count += 1
+
+            elif name in outliers:
+                outlier_lower, outlier_upper = outliers[name]
+                if num < outlier_lower or num > outlier_upper:
+                    outlier_count += 1
+
+        # fill in the dictionaries 
+        statistics[name] = {
+            "valid_range": valid_ranges[name],
+            "outlier_range": outliers.get(name),
+            "violation_count": violation_count,
+            "outlier_count": outlier_count
+        }
+
+        if violation_count > 0:
+            problems_found[f"{name}_range_violations"] = violation_count
+
+        if outlier_count > 0:
+            problems_found[f"{name}_outliers"] = outlier_count
+
+        numerical_results[f"{name}_range_violation_count"] = violation_count
+        numerical_results[f"{name}_outlier_count"] = outlier_count
 
     return {
         "found_problem": bool(problems_found),
@@ -203,7 +308,6 @@ def audit_consistency(context):
     statistics = {}
     numerical_results = {}
 
-    # Perform auditing here
 
     return {
         "found_problem": bool(problems_found),
