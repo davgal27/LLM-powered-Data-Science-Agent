@@ -145,8 +145,34 @@ def audit_duplicates(context):
     statistics = {}
     numerical_results = {}
 
-    # Perform auditing here
+    schema = context["schema"]
+    pk = schema["primary_key"] # identifier 
 
+    # we should identify two duplicates:
+    # 1) exact duplicate (everything the same, including pk)
+    # 2) pk duplicates (pk should be individual)
+
+    exact_duplicates_count = int(data.duplicated().sum())
+
+    unique_data = data.drop_duplicates()
+
+    pk_duplicates_count = int(unique_data.duplicated(subset = pk).sum())
+
+    statistics = {
+        "exact_duplicates": exact_duplicates_count,
+        "primary_key_duplicates": pk_duplicates_count
+    }
+
+    if exact_duplicates_count > 0:
+        problems_found["exact_duplicates"] = exact_duplicates_count
+    if pk_duplicates_count > 0:
+        problems_found["primary_key_duplicates"] = pk_duplicates_count
+
+
+    numerical_results = {
+        "exact_duplicate_count": exact_duplicates_count,
+        "conflicting_key_duplicate_count": pk_duplicates_count
+    }
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
