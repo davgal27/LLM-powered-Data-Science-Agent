@@ -108,8 +108,29 @@ def audit_missing_vals(context):
     statistics = {}
     numerical_results = {}
 
-    # Perform auditing here
+    schema = context["schema"]
 
+    for column in schema["columns"]:
+        name = column["name"]
+        expected_type = column["dtype"]
+        missing_count = int(data[name].isna().sum())
+        missing_percentage = 0 # idea from chatGPT
+
+        if len(data) > 0:
+            missing_percentage = round(missing_count/len(data) *100, 2) # 2dp
+
+        statistics[name] = {
+            "missing_count": missing_count,
+            "missing_percentage": missing_percentage
+        }
+
+        numerical_results[f"{name}_missing_count"] = missing_count
+
+        # some columns like next_week_watch_hours, and following_week_buzz allow missing values
+        # this is not necessarily a problem, since they are nullable
+        if missing_count > 0 and expected_type != "float_nullable":
+            problems_found[f"{name}_missing_values"] = statistics[name]
+        
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
