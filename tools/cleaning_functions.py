@@ -308,6 +308,78 @@ def audit_consistency(context):
     statistics = {}
     numerical_results = {}
 
+    # we define 3 consistnecy checks:
+    # 1) General consistency checks, which apply to any dataset
+    # 2) Dataset specific cons. checks:
+        # 2.1) in record consistency checks
+        # 2.2) cross record consistnecy checks 
+        
+    # GENERAL CONSISTENCY =============================================
+        # whitespace (eg: "   DOOM")
+        # empty strings
+        # variations in writing (eg: doom, Doom, DOOM)
+    schema = context["schema"]
+
+    for column in schema["columns"]:
+        if column["dtype"] != "category":
+            continue # we handle numerical inconsistency in audit_types
+
+        name = column["name"]
+        values = data[name].dropna()
+
+        whitespace_count = 0
+        empty_count = 0
+        variations = {}
+
+        for value in values:
+            if not isinstance(value, str):
+                continue
+
+            if value != value.strip(): # can we strip without it changing?
+                whitespace_count += 1
+
+            if value.strip() == "": # did we strip to nothing?
+                empty_count += 1
+                continue # not a variation
+
+            standard = value.strip().lower()
+
+            if standard not in variations:
+                variations[standard] = set() # variations = {"standard": set()
+
+            variations[standard].add(value) # variations = {"standard": {"variation"}}
+
+        variation_count = 0
+
+        for variants in variations.values():
+            if len(variants) > 1:
+                variation_count += 1
+
+        statistics[name] = {
+            "whitespace_count": whitespace_count,
+            "empty_count": empty_count,
+            "variation_count": variation_count
+        }
+
+        if whitespace_count > 0:
+            problems_found[f"{name}_whitespace"] = whitespace_count
+        if empty_count > 0:
+            problems_found[f"{name}_empty_strings"] = empty_count
+        if variation_count > 0:
+            problems_found[f"{name}_variations"] = variation_count
+
+        numerical_results[f"{name}_whitespace_count"] = whitespace_count
+        numerical_results[f"{name}_empty_count"] = empty_count
+        numerical_results[f"{name}_variation_count"] = variation_count
+
+    # IN RECORD CONSISTENCY ==================================
+
+
+
+
+
+
+
 
     return {
         "found_problem": bool(problems_found),
