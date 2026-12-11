@@ -1,4 +1,4 @@
-
+import math
 def audit(context): # audit wrapper func
     results = {}
 
@@ -31,7 +31,48 @@ def audit_types(context):
     statistics = {}
     numerical_results = {}
 
-    # Perform auditing here
+    # schema reveals the types, so use that 
+    schema = context["schema"]
+
+    for column in schema["columns"]:
+        name = column["name"]
+        expected_type = column["dtype"]
+        actual_type = str(data[name].dtype) # type of the column
+        values = data[name].dropna() # cant check for incorrect types if theyre missing
+        checked_values = len(values)
+
+        valid_count = 0
+        
+        for value in values:
+            if expected_type == "string":
+                if isinstance(value, str):
+                    valid_count += 1
+
+            elif expected_type == "category":
+                if isinstance(value, str):
+                    valid_count += 1
+
+            elif expected_type == "integer":
+                if isinstance(value, int):
+                    if math.isfinite(value) and value % 1 == 0:
+                        valid_count += 1
+
+            elif expected_type == "float":
+                if isinstance(value, float):
+                    if math.isfinite(value):
+                        valid_count += 1
+
+            elif expected_type == "float_nullable":
+                if isinstance(value, (null, float)):
+                    if math.isfinite(value):
+                        valid_count += 1
+
+            elif expected_type == "date":
+
+            elif expected_type == "boolean_as_0_1":
+
+        
+        invalid_count = checked_values - valid_count
 
     return {
         "found_problem": bool(problems_found),
