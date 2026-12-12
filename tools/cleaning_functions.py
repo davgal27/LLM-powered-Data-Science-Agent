@@ -1423,4 +1423,54 @@ CLEANING_SPECS = {
             }
         }
     },
+    
+    "clean_consistency": {
+        "type": "function",
+        "function": {
+            "name": "clean_consistency",
+            "description": (
+                "Address general, in-record and cross-record inconsistencies "
+                "identified by audit_consistency. "
+                "Use the exact problem keys provided by the audit. "
+                "Most inconsistencies have predetermined correction strategies. "
+                "For inconsistent_completion and record_id_inconsistencies, "
+                "choose whether to remove or retain affected records."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cleaning_plan": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "problem": {
+                                    "type": "string",
+                                    "description": (
+                                        "Exact problem key identified by audit_consistency."
+                                    )
+                                },
+                                "strategy": {
+                                    "type": "string",
+                                    "description": (
+                                        "Required for inconsistent_completion "
+                                        "and record_id_inconsistencies."
+                                    ),
+                                    "enum": [
+                                        "remove",
+                                        "retain"
+                                    ]
+                                }
+                            },
+                            "required": ["problem"],
+                            "additionalProperties": False
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": ["cleaning_plan"],
+                "additionalProperties": False
+            }
+        }
+    }
 }
