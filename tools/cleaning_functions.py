@@ -29,6 +29,7 @@ def problems_remain(current_audit):
 def audit_types(context):
     data = context["data"]
     problems_found = {}
+    affected_indices = {}
     statistics = {}
     numerical_results = {}
 
@@ -43,8 +44,10 @@ def audit_types(context):
         checked_values = len(values)
 
         valid_count = 0
+        invalid_indices = []
         
-        for value in values:
+        for index, value in values.items():
+            previous_valid_count = valid_count
             if expected_type == "string":
                 if isinstance(value, str):
                     valid_count += 1
@@ -77,6 +80,9 @@ def audit_types(context):
                 if isinstance(value, (int, float)):
                     if value in [0, 1]:
                         valid_count += 1
+
+            if valid_count == previous_valid_count: # no valids found
+                invalid_indices.append(index)
         
         invalid_count = checked_values - valid_count
 
@@ -91,12 +97,14 @@ def audit_types(context):
 
         if invalid_count > 0:
             problems_found[f"{name}_type_mismatch"] = statistics[name]
+            affected_indices[f"{name}_type_mismatch"] = invalid_indices
         
         numerical_results[f"{name}_invalid_type_count"] = invalid_count
 
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
+        "affected_indices": affected_indices,
         "current_row_count": len(data),
         "statistics": statistics,
         "numerical_results": numerical_results
@@ -105,6 +113,7 @@ def audit_types(context):
 def audit_missing_vals(context):
     data = context["data"]
     problems_found = {}
+    affected_indices = {}
     statistics = {}
     numerical_results = {}
 
@@ -113,7 +122,12 @@ def audit_missing_vals(context):
     for column in schema["columns"]:
         name = column["name"]
         expected_type = column["dtype"]
-        missing_count = int(data[name].isna().sum())
+        missing_indices = []
+
+        for index, value in data[name].items():
+            if pd.isna(value):
+                missing_indices.append(index)
+        missing_count = len(missing_indices)
         missing_percentage = 0 # idea from chatGPT
 
         if len(data) > 0:
@@ -130,10 +144,12 @@ def audit_missing_vals(context):
         # this is not necessarily a problem, since they are nullable
         if missing_count > 0 and expected_type != "float_nullable":
             problems_found[f"{name}_missing_values"] = statistics[name]
+            affected_indices[f"{name}_missing_values"] = missing_indices
         
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
+        "affected_indices": affected_indices,
         "current_row_count": len(data),
         "statistics": statistics,
         "numerical_results": numerical_results
@@ -142,6 +158,7 @@ def audit_missing_vals(context):
 def audit_duplicates(context):
     data = context["data"]
     problems_found = {}
+    affected_indices = {}
     statistics = {}
     numerical_results = {}
 
@@ -153,10 +170,13 @@ def audit_duplicates(context):
     # 2) pk duplicates (pk should be individual)
 
     exact_duplicates_count = int(data.duplicated().sum())
+    exact_duplicate_indices = data[data.duplicated()].index.tolist()
 
     unique_data = data.drop_duplicates()
 
     pk_duplicates_count = int(unique_data.duplicated(subset = pk).sum())
+    # syntax for the following line from chatGPT
+    pk_duplicate_indices = unique_data[unique_data.duplicated(subset=pk, keep=False)].index.tolist()
 
     statistics = {
         "exact_duplicates": exact_duplicates_count,
@@ -165,8 +185,11 @@ def audit_duplicates(context):
 
     if exact_duplicates_count > 0:
         problems_found["exact_duplicates"] = exact_duplicates_count
+        affected_indices["exact_duplicates"] = exact_duplicate_indices
+
     if pk_duplicates_count > 0:
         problems_found["primary_key_duplicates"] = pk_duplicates_count
+        affected_indices["primary_key_duplicates"] = pk_duplicate_indices
 
 
     numerical_results = {
@@ -177,6 +200,7 @@ def audit_duplicates(context):
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
+        "affected_indices": affected_indices,
         "current_row_count": len(data),
         "statistics": statistics,
         "numerical_results": numerical_results
@@ -188,6 +212,7 @@ def audit_duplicates(context):
 def audit_sus_values(context):
     data = context["data"]
     problems_found = {}
+    affected_indices = {}
     statistics = {}
     numerical_results = {}
 
@@ -257,25 +282,29 @@ def audit_sus_values(context):
     for name in valid_ranges:
         lower_bound, upper_bound = valid_ranges[name]
 
-        violation_count = 0
-        outlier_count = 0
-        for value in data[name].dropna():
+        violation_indices = []
+        outlier_indices = []
+
+        for index, value in data[name].dropna().items():
             try:
                 num = float(value)
             except (ValueError, TypeError):
                 continue
 
             if not math.isfinite(num):
-                violation_count += 1
+                violation_indices.append(index)
             elif lower_bound != None and num < lower_bound:
-                violation_count += 1
+                violation_indices.append(index)
             elif upper_bound != None and num > upper_bound:
-                violation_count += 1
+                violation_indices.append(index)
 
             elif name in outliers:
                 outlier_lower, outlier_upper = outliers[name]
                 if num < outlier_lower or num > outlier_upper:
-                    outlier_count += 1
+                    outlier_indices.append(index)
+
+        violation_count = len(violation_indices)
+        outlier_count = len(outlier_indices)
 
         # fill in the dictionaries 
         statistics[name] = {
@@ -287,16 +316,20 @@ def audit_sus_values(context):
 
         if violation_count > 0:
             problems_found[f"{name}_range_violations"] = violation_count
+            affected_indices[f"{name}_range_violations"] = violation_indices
 
         if outlier_count > 0:
             problems_found[f"{name}_outliers"] = outlier_count
+            affected_indices[f"{name}_outliers"] = outlier_indices
 
         numerical_results[f"{name}_range_violation_count"] = violation_count
         numerical_results[f"{name}_outlier_count"] = outlier_count
+        
 
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
+        "affected_indices": affected_indices,        
         "current_row_count": len(data),
         "statistics": statistics,
         "numerical_results": numerical_results
@@ -306,6 +339,7 @@ def audit_sus_values(context):
 def audit_consistency(context):
     data = context["data"]
     problems_found = {}
+    affected_indices = {}
     statistics = {}
     numerical_results = {}
 
@@ -328,33 +362,38 @@ def audit_consistency(context):
         name = column["name"]
         values = data[name].dropna()
 
-        whitespace_count = 0
-        empty_count = 0
+        whitespace_indices = []
+        empty_indices = []
+        variation_indices = []
         variations = {}
 
-        for value in values:
+        for index, value in values.items():
             if not isinstance(value, str):
                 continue
 
             if value != value.strip(): # can we strip without it changing?
-                whitespace_count += 1
+                whitespace_indices.append(index)
 
             if value.strip() == "": # did we strip to nothing?
-                empty_count += 1
+                empty_indices.append(index)
                 continue # not a variation
 
             standard = value.strip().lower()
 
             if standard not in variations:
-                variations[standard] = set() # variations = {"standard": set()
+                variations[standard] = {}
 
-            variations[standard].add(value) # variations = {"standard": {"variation"}}
+            variations[standard][index] = value 
 
         variation_count = 0
 
         for variants in variations.values():
-            if len(variants) > 1:
+            if len(set(variants.values())) > 1: # syntax from chatGPT
                 variation_count += 1
+                variation_indices.extend(variants) 
+
+        whitespace_count = len(whitespace_indices)
+        empty_count = len(empty_indices)
 
         statistics[name] = {
             "whitespace_count": whitespace_count,
@@ -364,10 +403,15 @@ def audit_consistency(context):
 
         if whitespace_count > 0:
             problems_found[f"{name}_whitespace"] = whitespace_count
+            affected_indices[f"{name}_whitespace"] = whitespace_indices
+
         if empty_count > 0:
             problems_found[f"{name}_empty_strings"] = empty_count
+            affected_indices[f"{name}_empty_strings"] = empty_indices
+
         if variation_count > 0:
             problems_found[f"{name}_variations"] = variation_count
+            affected_indices[f"{name}_variations"] = variation_indices
 
         numerical_results[f"{name}_whitespace_count"] = whitespace_count
         numerical_results[f"{name}_empty_count"] = empty_count
@@ -389,11 +433,11 @@ def audit_consistency(context):
     available_services = schema["fictional_services"]
     available_territories = schema["territory_codes"]
 
-    inconsistent_dates_count = 0
-    inconsistent_completion_count = 0
-    inconsistent_weekday_count = 0
-    inconsistent_service_count = 0
-    inconsistent_territory_count = 0
+    inconsistent_dates_indices = []
+    inconsistent_completion_indices = []
+    inconsistent_weekday_indices = []
+    inconsistent_service_indices = []
+    inconsistent_territory_indices = []
 
     # idea of the try/except structure from chatGPT
     # aswell as using float() to compare (done to ensure numerical values for comparison)
@@ -415,35 +459,47 @@ def audit_consistency(context):
         if pd.notna(date):
             try:
                 if date.weekday() != 0: # pandas uses 0 as monday
-                    inconsistent_weekday_count += 1
+                    inconsistent_weekday_indices.append(index)
 
                 if float(release_year) > date.year:
-                    inconsistent_dates_count += 1
+                    inconsistent_dates_indices.append(index)
             except (ValueError, TypeError):
                 pass 
         # 2
         try:
             if float(completion_rate) > 0 and float(watch_hours) == 0:
-                inconsistent_completion_count += 1
+                inconsistent_completion_indices.append(index)
         except (ValueError, TypeError):
             pass 
 
         # 4
         if pd.notna(service):
             if service not in available_services:
-                inconsistent_service_count += 1
+                inconsistent_service_indices.append(index)
 
         if pd.notna(territory):
             if territory not in available_territories:
-                inconsistent_territory_count += 1
+                inconsistent_territory_indices.append(index)
 
     statistics["in_record_consistency"] = {
-        "inconsistent_weekday_count": inconsistent_weekday_count,
-        "inconsistent_dates_count": inconsistent_dates_count,
-        "inconsistent_completion_count": inconsistent_completion_count,
-        "inconsistent_service_count": inconsistent_service_count,
-        "inconsistent_territory_count": inconsistent_territory_count
+        "inconsistent_weekday_count": len(inconsistent_weekday_indices),
+        "inconsistent_dates_count": len(inconsistent_dates_indices),
+        "inconsistent_completion_count": len(inconsistent_completion_indices),
+        "inconsistent_service_count": len(inconsistent_service_indices),
+        "inconsistent_territory_count": len(inconsistent_territory_indices)
     }
+
+    if len(inconsistent_weekday_indices) > 0:
+        affected_indices["inconsistent_weekday_count"] = inconsistent_weekday_indices
+    if len(inconsistent_dates_indices) > 0:
+        affected_indices["inconsistent_dates_count"] = inconsistent_dates_indices
+    if len(inconsistent_completion_indices) > 0:
+        affected_indices["inconsistent_completion_count"] = inconsistent_completion_indices
+    if len(inconsistent_service_indices) > 0:
+        affected_indices["inconsistent_service_count"] = inconsistent_service_indices
+    if len(inconsistent_territory_indices) > 0:
+        affected_indices["inconsistent_territory_count"] = inconsistent_territory_indices
+
 
     for name, count in statistics["in_record_consistency"].items():
         if count > 0:
@@ -462,36 +518,46 @@ def audit_consistency(context):
     series_facts = ["series_title", "primary_genre", "release_year"]
 
     for fact in series_facts:
-        inconsistencies = 0
+        inconsistent_ids = []
+        inconsistent_indices = []
         # group the records by series_id, check if theres more than one unique one (syntax by chatGPT)
         groups = data.groupby("series_id")[fact].nunique()
 
-        # for count in groups:
-        #     if count  >1:
-        #         inconsistencies += 1
-        # the above was mine; we avoid a nested for loop with the following:
-        # (suggested from chatGPT)
-        inconsistencies = int((groups > 1).sum())
+        for series_id, count in groups.items():
+            if count > 1:
+                inconsistent_ids.append(series_id)
+        for index, series_id in data["series_id"].items():
+            if series_id in inconsistent_ids:
+                inconsistent_indices.append(index)
+
+        inconsistencies = len(inconsistent_ids)
+
         statistics[f"series_id_{fact}"] = inconsistencies
         numerical_results[f"series_id_{fact}_inconsistent_count"] = inconsistencies
 
         if inconsistencies > 0:
             problems_found[f"series_id_{fact}_inconsistencies"] = inconsistencies
+            affected_indices[f"series_id_{fact}_inconsistencies"] = inconsistent_indices
 
     # record_id 
     unique_data = data.drop_duplicates()
     unique_data = unique_data.dropna(subset=["record_id"])
 
     inconsistencies = int(unique_data.duplicated(subset=["record_id"]).sum())
+    inconsistent_indices = unique_data[unique_data.duplicated(subset=["record_id"], keep=False)].index.tolist()
+    
     statistics["record_id_inconsistencies"] = inconsistencies
     numerical_results["record_id_inconsistencies"] = inconsistencies
 
     if inconsistencies > 0:
         problems_found[f"record_id_inconsistencies"] = inconsistencies
+        affected_indices["record_id_inconsistencies"] = inconsistent_indices
+
 
     return {
         "found_problem": bool(problems_found),
         "problems_found": problems_found,
+        "affected_indices": affected_indices,
         "current_row_count": len(data),
         "statistics": statistics,
         "numerical_results": numerical_results
@@ -511,15 +577,48 @@ AUDIT_FUNCTIONS = {
 # ========================================================
 #                        CLEANING
 # ========================================================
+# helper function to recieve the audit and know which indices to clean on 
+# this way, the LLM does not need to go through the extra step of saying which indices
+# it wants to clean; eg: it says clean columns_x y z , and cleaning function has the indices 
+# it needs to clean, instead of the LLM saying clean column_x[indices], y[indices], ...
+def get_affected_indices(context, audit_name, problem_key):
+    current_audit = context["data_audit"]["current_audit"]
+    affected_indices = current_audit[audit_name]["affected_indices"]
 
-def clean_types(context):
+    return affected_indices[problem_key]
+
+
+def clean_types(context, cleaning_plan):
     data = context["data"]
     previous_row_count = len(data)
     actions = {}
     modifications = {}
     numerical_results = {}
 
-    # Perform cleaning here
+    current_audit = context["data_audit"]["current_audit"]
+    type_audit = current_audit["audit_types"]
+
+    for instruction in cleaning_plan:
+        column = instruction["column"]
+        strategy = instruction["strategy"]
+        problem_key = f"{column}_type_mismatch"
+        indices = get_affected_indices(context, "audit_types", problem_key)
+        expected_type = type_audit["problems_found"][problem_key]["expected_type"]
+
+        if strategy == "convert":
+            pass
+
+        elif strategy == "set_missing":
+            pass
+
+        elif strategy == "remove":
+            pass
+
+        elif strategy == "retain":
+            pass
+
+        else:
+            raise ValueError("Invalid cleaning strategy")
 
     return {
         "actions": actions,
