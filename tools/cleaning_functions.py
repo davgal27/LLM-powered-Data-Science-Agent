@@ -1336,7 +1336,7 @@ CLEANING_SPECS = {
             }
         }
     },
-    
+
     "clean_duplicates": {
         "type": "function",
         "function": {
@@ -1363,6 +1363,56 @@ CLEANING_SPECS = {
                                 }
                             },
                             "required": ["problem"],
+                            "additionalProperties": False
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": ["cleaning_plan"],
+                "additionalProperties": False
+            }
+        }
+    },
+
+    "clean_sus_values": {
+        "type": "function",
+        "function": {
+            "name": "clean_sus_values",
+            "description": (
+                "Address suspicious values identified by audit_sus_values. "
+                "Range violations are automatically removed. "
+                "For statistical outliers, choose whether to remove or retain them. "
+                "Outliers are not necessarily errors and may represent legitimate observations."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cleaning_plan": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "column": {
+                                    "type": "string",
+                                    "description": "Column with suspicious values identified by audit_sus_values."
+                                },
+                                "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                        "range_violations",
+                                        "outliers"
+                                    ]
+                                },
+                                "strategy": {
+                                    "type": "string",
+                                    "description": "Required when addressing outliers.",
+                                    "enum": [
+                                        "remove",
+                                        "retain"
+                                    ]
+                                }
+                            },
+                            "required": ["column", "problem"],
                             "additionalProperties": False
                         },
                         "minItems": 1
