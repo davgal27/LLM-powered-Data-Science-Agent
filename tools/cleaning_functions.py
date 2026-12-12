@@ -145,6 +145,14 @@ def audit_missing_vals(context):
         if missing_count > 0 and expected_type != "float_nullable":
             problems_found[f"{name}_missing_values"] = statistics[name]
             affected_indices[f"{name}_missing_values"] = missing_indices
+            # check the following for when were imputing
+            if expected_type in ["integer", "float", "boolean_as_0_1"]:
+                values = data[name].dropna()
+                # exact syntax by chatGPT
+                if pd.api.types.is_numeric_dtype(values) and len(values) > 0:
+                    statistics[name]["mean"] = float(values.mean())
+                    statistics[name]["median"] = float(values.median())
+                    statistics[name]["skewness"] = float(values.skew())
         
     return {
         "found_problem": bool(problems_found),
@@ -659,7 +667,7 @@ def clean_types(context, cleaning_plan):
                     failed_count += 1
             data[column] = data[column].infer_objects() # pandas gets column type after conversion
 
-        elif strategy == "set_missing": # then cleaned by imputation 
+        elif strategy == "set_missing": # then cleaned by imputation (clean missing vals)
             data.loc[indices, column] = float("nan")
             missing_count = len(indices)
 
