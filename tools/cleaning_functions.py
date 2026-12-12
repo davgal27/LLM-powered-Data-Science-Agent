@@ -733,9 +733,7 @@ def clean_missing_vals(context, cleaning_plan):
         strategy = instruction["strategy"]
         problem_key = f"{column}_missing_values"
 
-        indices = get_affected_indices(
-            context, "audit_missing_vals", problem_key
-        )
+        indices = get_affected_indices(context, "audit_missing_vals", problem_key)
 
         remaining_indices = []
 
@@ -869,14 +867,58 @@ def clean_missing_vals(context, cleaning_plan):
         "numerical_results": numerical_results
     }
 
-def clean_duplicates(context):
-    data = context["data"]
+def clean_duplicates(context, cleaning_plan):
+    data = context["data"].copy()
     previous_row_count = len(data)
+
     actions = {}
     modifications = {}
     numerical_results = {}
 
-    
+    pk = context["schema"]["primary_key"]
+
+    for instruction in cleaning_plan:
+        problem_key = instruction["problem"]
+
+        if problem_key in actions:
+            raise ValueError("Problem already addressed")
+
+        indices = get_affected_indices(context, "audit_duplicates", problem_key)
+
+        remaining_indices = []
+        for index in indices:
+            if index in data.index:
+                remaining_indices.append(index)
+        indices = remaining_indices
+
+        removed_count = 0
+
+        if problem_key == "exact_duplicates":
+            data = data.drop(index = indices)# from the audit we mark the first seen as False
+            removed_count = len(indices)
+
+        elif problem_key == "primary_key_duplicates":
+            if data.duplicated().any(): # check if any duplicates remain 
+                raise ValueError("Remove exact duplicates first") # prevent mixing duplicate removal counts 
+            
+            remove_indices = data[data.duplicated(subset=pk, keep="first")].index.tolist()
+
+            data = data.drop(index=remove_indices)
+            removed_count = len(remove_indices)
+
+        else:
+            raise ValueError("Invalid duplicate problem")
+
+        actions[problem_key] = "keep_first"
+
+
+        modifications[problem_key] = {
+            "removed_count": removed_count,
+        }
+
+        numerical_results[f"{problem_key}_removed_count"] = removed_count
+
+    context["data"] = data
 
     return {
         "actions": actions,
