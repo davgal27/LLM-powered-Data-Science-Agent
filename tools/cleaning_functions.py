@@ -70,7 +70,7 @@ def audit_types(context):
                 try:
                     pd.to_datetime(value, format="%Y-%m-%d")
                     valid_count += 1
-                except ValueError:
+                except (ValueError, TypeError):
                     pass
 
             elif expected_type == "boolean_as_0_1":
@@ -146,7 +146,7 @@ def audit_duplicates(context):
     numerical_results = {}
 
     schema = context["schema"]
-    pk = schema["primary_key"] # identifier 
+    pk = schema["primary_key"] # series_id, territory, week start
 
     # we should identify two duplicates:
     # 1) exact duplicate (everything the same, including pk)
@@ -269,7 +269,7 @@ def audit_sus_values(context):
                 violation_count += 1
             elif lower_bound != None and num < lower_bound:
                 violation_count += 1
-            if upper_bound != None and num > upper_bound:
+            elif upper_bound != None and num > upper_bound:
                 violation_count += 1
 
             elif name in outliers:
@@ -448,14 +448,46 @@ def audit_consistency(context):
     for name, count in statistics["in_record_consistency"].items():
         if count > 0:
             problems_found[name] = count 
-
         numerical_results[name] = count 
 
-        
+    # CROSS RECORD CONSISTENCY ============================================
+    # do records referring to the same thing agree? 
+    # besides primary key clashes, which we detect in other functoins,
+    # here we focus that anything with an _id is consistent. 
+        # series_id -> same id should have same facts (about the series!)
+        # record_id -> same record id should have same facts (all of them!)
 
 
+    # series id
+    series_facts = ["series_title", "primary_genre", "release_year"]
 
+    for fact in series_facts:
+        inconsistencies = 0
+        # group the records by series_id, check if theres more than one unique one (syntax by chatGPT)
+        groups = data.groupby("series_id")[fact].nunique()
 
+        # for count in groups:
+        #     if count  >1:
+        #         inconsistencies += 1
+        # the above was mine; we avoid a nested for loop with the following:
+        # (suggested from chatGPT)
+        inconsistencies = int((groups > 1).sum())
+        statistics[f"series_id_{fact}"] = inconsistencies
+        numerical_results[f"series_id_{fact}_inconsistent_count"] = inconsistencies
+
+        if inconsistencies > 0:
+            problems_found[f"series_id_{fact}_inconsistencies"] = inconsistencies
+
+    # record_id 
+    unique_data = data.drop_duplicates()
+    unique_data = unique_data.dropna(subset=["record_id"])
+
+    inconsistencies = int(unique_data.duplicated(subset=["record_id"]).sum())
+    statistics["record_id_inconsistencies"] = inconsistencies
+    numerical_results["record_id_inconsistencies"] = inconsistencies
+
+    if inconsistencies > 0:
+        problems_found[f"record_id_inconsistencies"] = inconsistencies
 
     return {
         "found_problem": bool(problems_found),
@@ -465,6 +497,17 @@ def audit_consistency(context):
         "numerical_results": numerical_results
     }
 
+# not exposed to the llm;
+# an audit happens at the beginning of the run automatically
+# LLM then reads audit report, and chooses a function from CLEANING
+# after each call to cleaning, an audit happens once again automatically
+AUDIT_FUNCTIONS = {
+    "audit_types": audit_types,
+    "audit_missing_vals": audit_missing_vals,
+    "audit_duplicates": audit_duplicates,
+    "audit_sus_values": audit_sus_values,
+    "audit_consistency": audit_consistency
+}
 # ========================================================
 #                        CLEANING
 # ========================================================
@@ -563,16 +606,4 @@ CLEANING_FUNCTIONS = {
 }
 CLEANING_SPECS = {
     
-}
-
-# not exposed to the llm;
-# an audit happens at the beginning of the run automatically
-# LLM then reads audit report, and chooses a function from CLEANING
-# after each call to cleaning, an audit happens once again automatically
-AUDIT_FUNCTIONS = {
-    "audit_types": audit_types,
-    "audit_missing_vals": audit_missing_vals,
-    "audit_duplicates": audit_duplicates,
-    "audit_sus_values": audit_sus_values,
-    "audit_consistency": audit_consistency
 }
