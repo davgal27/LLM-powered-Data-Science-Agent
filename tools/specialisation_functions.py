@@ -2,6 +2,7 @@ import math
 import pandas as pd
 import numpy as np
 from scipy.stats import shapiro
+from itertools import combinations
 
 def eda_numerical(context):
     data = context["data"]
@@ -46,7 +47,6 @@ def eda_numerical(context):
             "iqr": usable_values.quantile(0.75) - usable_values.quantile(0.25),
             "mean": usable_values.mean(),
             "median": usable_values.median(),
-            "mode": usable_values.mode(),
             "skewness": usable_values.skew(),
             "kurtosis": usable_values.kurt()
         }
@@ -125,8 +125,55 @@ def eda_categorical(context):
 
 
 def eda_correlations(context):
-    # for correlations, give either the spearman or pearson. 
-    # to determine which, I chose to do a normality test (shapiro-wilk)
+    data = context["data"]
+    schema = context["schema"]
+
+    eda_statistics = {}
+    numerical_results = {}
+    numerical_data = {}
+
+    # select numerical variables 
+    for column in schema["columns"]:
+        name = column["name"]
+        expected_type = column["dtype"]
+
+        if expected_type not in ["integer", "float", "float_nullable"]:
+            continue # not to be worked on here 
+
+        if name in schema["column_roles"]["identifier"]:
+            continue
+
+        # first obtain usable values for statistics
+        usable_values = pd.to_numeric(data[name], errors = "coerce")
+        usable_values = usable_values.replace([np.inf, -np.inf], np.nan)
+
+        numerical_data[name] = usable_values # populate numerical_data for each column
+
+    # calculate correlations for every unique pair of numerical variables
+    for var1, var2 in combinations(numerical_data, 2): # use of combinations from itertools suggest from chatGPT
+        pair_name = f"{var1}_vs_{var2}"
+
+        # Descriptive statistics
+        # originally, I was going to do a test of normality (shapiro-wilk) to see if pearson
+        # or spearman was more sufficient to provide; however, providing both gives LLM abit more 
+        # of a decision to make, besides the relationship between spearman and person having 
+        # some information in and of itself. This also comes with the indirect benefit of less to do :) 
+
+        eda_statistics[pair_name] = {
+            "pearson": numerical_data[var1].corr(numerical_data[var2], method="pearson"),
+            "spearman": numerical_data[var1].corr(numerical_data[var2], method="spearman")
+        }
+
+        # populate the 2 dicts (numerical results + the statistics)
+        for stat_name, value in eda_statistics[pair_name].items():
+            value = round(float(value), 2)
+            eda_statistics[pair_name][stat_name] = value
+            numerical_results[f"eda_{pair_name}_{stat_name}"] = value
+
+    return {
+        "eda_statistics": eda_statistics,
+        "numerical_results": numerical_results
+    }
 
 
 
