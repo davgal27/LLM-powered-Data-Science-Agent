@@ -1248,7 +1248,8 @@ CLEANING_SPECS = {
                             "type": "object",
                             "properties": {
                                 "column": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "description": "Column with a type mismatch identified by audit_types"
                                 },
                                 "strategy": {
                                     "type": "string",
@@ -1271,5 +1272,68 @@ CLEANING_SPECS = {
 
             }
         }
-    }
+    },
+    
+    "clean_missing_vals": {
+        "type": "function",
+        "function": {
+            "name": "clean_missing_vals",
+            "description": (
+                "Address missing values identified by audit_missing_vals. "
+                "Choose a suitable imputation strategy based on the data. "
+                "Alternatively, remove affected records or retain missing values. "
+                "Ratio and regression require reference_column. "
+                "KNN requires predictors."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cleaning_plan": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "column": {
+                                    "type": "string",
+                                    "description": "Column with missing values identified by audit_missing_vals."
+                                },
+                                "strategy": {
+                                    "type": "string",
+                                    "enum": [
+                                        "mean",
+                                        "median",
+                                        "mode",
+                                        "ratio",
+                                        "regression",
+                                        "hot_deck",
+                                        "knn",
+                                        "remove",
+                                        "retain"
+                                    ]
+                                },
+                                "reference_column": {
+                                    "type": "string",
+                                    "description": "Numeric reference column required for ratio or regression."
+                                },
+                                "predictors": {
+                                    "type": "array",
+                                    "description": "Numeric predictor columns required for knn.",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "minItems": 1,
+                                    "uniqueItems": True
+                                }
+                            },
+                            "required": ["column", "strategy"],
+                            "additionalProperties": False
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": ["cleaning_plan"],
+                "additionalProperties": False
+            }
+        }
+    },
 }
