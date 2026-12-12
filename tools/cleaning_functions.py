@@ -3,8 +3,6 @@ import pandas as pd
 import numpy as np 
 from sklearn.linear_model import LinearRegression
 from sklearn.neighbors import KNeighborsRegressor
-from sklearn.impute import KNNImputer
-from sklearn.preprocessing import StandardScaler
 
 def audit(context): # audit wrapper func
     results = {}
@@ -240,12 +238,12 @@ def audit_sus_values(context):
         "active_accounts": (0, None),
         "season_number": (1, None),
         "spotlight_week": (0, 1), # yes or no 
-        "marketing_index": (0, 100), # marketing index seems to be capped at 100
+        "marketing_index": (0, 120), # from schema, "roughly 1-100"
         "social_mentions": (0, None),
         "user_rating": (0, 10), # 0-10
-        "completion_rate": (0, 1), # only 11 rows where above 1, clearly range was meant to be 0-1
-        "watch_hours": (0, None),
+        "completion_rate": (0, 1), # schema says this is a fraction, so cant be above 1 
         "next_week_watch_hours": (0, None),
+        "watch_hours": (0, None),
         "following_week_buzz": (None, None)
     }
 
@@ -704,15 +702,15 @@ def clean_types(context, cleaning_plan):
         numerical_results[f"{column}_removed_count"] = removed_count
         numerical_results[f"{column}_retained_count"] = retained_count
 
-        context["data"] = data # update the context (chatGPT reminded me to do this)
+    context["data"] = data # update the context (chatGPT reminded me to do this)
 
-        return {
-            "actions": actions,
-            "modifications": modifications,
-            "previous_row_count": previous_row_count,
-            "new_row_count": len(context["data"]),
-            "numerical_results": numerical_results
-        }
+    return {
+        "actions": actions,
+        "modifications": modifications,
+        "previous_row_count": previous_row_count,
+        "new_row_count": len(context["data"]),
+        "numerical_results": numerical_results
+    }
 
 # Regression, kNN implementations adapted from 
 # https://medium.com/@Cambridge_Spark/tutorial-introduction-to-missing-data-imputation-4912b51c34eb
@@ -898,7 +896,7 @@ def clean_duplicates(context, cleaning_plan):
             removed_count = len(indices)
 
         elif problem_key == "primary_key_duplicates":
-            if data.duplicated().any(): # check if any duplicates remain 
+            if data.duplicated().any(): # check if any duplicates remain (chatGPT caught this)
                 raise ValueError("Remove exact duplicates first") # prevent mixing duplicate removal counts 
             
             remove_indices = data[data.duplicated(subset=pk, keep="first")].index.tolist()
@@ -928,14 +926,68 @@ def clean_duplicates(context, cleaning_plan):
         "numerical_results": numerical_results
     }
 
-def clean_sus_values(context):
-    data = context["data"]
+def clean_sus_values(context, cleaning_plan):
+    data = context["data"].copy()
     previous_row_count = len(data)
     actions = {}
     modifications = {}
     numerical_results = {}
 
-    # Perform cleaning here
+    for instruction in cleaning_plan:
+        column = instruction["column"]
+        problem = instruction["problem"]
+
+        problem_key = f"{column}_{problem}"
+
+        if problem_key in actions:
+            raise ValueError("Problem already addressed")
+
+        indices = get_affected_indices(context, "audit_sus_values", problem_key)
+
+        remaining_indices = []
+        for index in indices:
+            if index in data.index:
+                remaining_indices.append(index)
+
+        indices = remaining_indices
+
+        removed_count = 0
+        retained_count = 0
+
+        # Out of range: automatic removal
+        # Outlier: may be retained, may be removed, up to the LLM
+        if problem == "range_violations":
+            strategy = "remove"
+            data = data.drop(index=indices)
+            removed_count = len(indices)
+
+        elif problem == "outliers":
+            strategy = instruction["strategy"]
+
+            if strategy == "remove":
+                data = data.drop(index=indices)
+                removed_count = len(indices)
+
+            elif strategy == "retain":
+                retained_count = len(indices)
+
+            else:
+                raise ValueError("Invalid strategy")
+
+        else:
+            raise ValueError("Invalid problem")
+
+        actions[problem_key] = strategy
+
+        modifications[problem_key] = {
+            "removed_count": removed_count,
+            "retained_count": retained_count
+        }
+
+        numerical_results[f"{problem_key}_removed_count"] = removed_count
+        numerical_results[f"{problem_key}_retained_count"] = retained_count
+
+    context["data"] = data
 
     return {
         "actions": actions,
