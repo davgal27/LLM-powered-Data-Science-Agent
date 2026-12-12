@@ -1,6 +1,7 @@
 import math
 import pandas as pd
 import numpy as np
+from scipy.stats import shapiro
 
 def eda_numerical(context):
     data = context["data"]
@@ -50,7 +51,7 @@ def eda_numerical(context):
             "kurtosis": usable_values.kurt()
         }
 
-        # populate numerical results for verification
+        # populate the 2 dicts (numerical results + the statistics)
         for stat_name, value in eda_statistics[name].items():
             value = round(float(value), 2) # prevent very long decimal points 
             eda_statistics[name][stat_name] = value
@@ -61,15 +62,72 @@ def eda_numerical(context):
         "numerical_results": numerical_results
     }
 
-    
-
 
 def eda_categorical(context):
-    pass
+    data = context["data"]
+    schema = context["schema"]
+
+    eda_statistics = {}
+    numerical_results = {}
+
+    # select categorical variables 
+    for column in schema["columns"]:
+        name = column["name"]
+        expected_type = column["dtype"]
+
+        if expected_type not in ["category", "boolean_as_0_1"]:
+            continue # not to be worked on here 
+
+        # first obtain usable values for statistics
+        usable_values = data[name]
+
+        # now count: 
+        usable_count = int(usable_values.count()) # pandas excludes na from the count function
+        unusable_count = int(usable_values.isna().sum())
+        usable_percentage = usable_count / len(data) * 100 # reliability score 
+
+        # Descriptive statistics 
+        eda_statistics[name] = {
+            "usable_count": usable_count,
+            "unusable_count": unusable_count,
+            "usable_percentage": usable_percentage,
+            "unique_count": usable_values.nunique(), # i was using .unique, which chatGPT caught as a mistake
+            "frequencies": usable_values.value_counts(),
+            "relative_frequencies": usable_values.value_counts(normalize=True) * 100,
+            "mode": usable_values.mode().tolist(),
+        }
+
+        # populate the 2 dicts (numerical results + the statistics)
+        # structure of the following assisted from chatGPT
+        for stat_name, value in eda_statistics[name].items():
+            if stat_name == "mode":
+                continue 
+
+            if stat_name in ["frequencies", "relative_frequencies"]: # these have nested values, we need to extract them 
+                category_results = {}
+
+                for category, category_value in value.items():
+                    category_value = round(float(category_value),2 )
+                    category_results[str(category)] = category_value
+                    numerical_results[f"eda_{name}_{stat_name}_{category}"] = category_value
+
+                eda_statistics[name][stat_name] = category_results 
+
+            else: # repeat like in numerical eda 
+                value = round(float(value), 2) # prevent very long decimal points 
+                eda_statistics[name][stat_name] = value
+                numerical_results[f"eda_{name}_{stat_name}"] = value
+
+    return {
+        "eda_statistics": eda_statistics,
+        "numerical_results": numerical_results
+    }
 
 
 def eda_correlations(context):
-    pass
+    # for correlations, give either the spearman or pearson. 
+    # to determine which, I chose to do a normality test (shapiro-wilk)
+
 
 
 # eda provides general descriptive statistics to the LLM
