@@ -183,10 +183,23 @@ def eda_correlations(context):
 # The LLM must also consider unresolved data quality problems from the cleaning phase.
 # The LLM weighs analytical potential against data limitations to select a visualisation.
 def eda(context):
+    numerical = eda_numerical(context)
+    categorical = eda_categorical(context)
+    correlations = eda_correlations(context)
+
+    numerical_results = {}
+
+    numerical_results.update(numerical["numerical_results"])
+    numerical_results.update(categorical["numerical_results"])
+    numerical_results.update(correlations["numerical_results"])
+
     return {
-        "numerical": eda_numerical(context),
-        "categorical": eda_categorical(context),
-        "correlations": eda_correlations(context)
+        "eda_statistics": {
+            "numerical": numerical["eda_statistics"],
+            "categorical": categorical["eda_statistics"],
+            "correlations": correlations["eda_statistics"]
+        },
+        "numerical_results": numerical_results
     }
 
 
