@@ -494,29 +494,29 @@ def audit_consistency(context):
                 inconsistent_territory_indices.append(index)
 
     statistics["in_record_consistency"] = {
-        "inconsistent_weekday_count": len(inconsistent_weekday_indices),
-        "inconsistent_dates_count": len(inconsistent_dates_indices),
-        "inconsistent_completion_count": len(inconsistent_completion_indices),
-        "inconsistent_service_count": len(inconsistent_service_indices),
-        "inconsistent_territory_count": len(inconsistent_territory_indices)
+        "inconsistent_weekday": len(inconsistent_weekday_indices),
+        "inconsistent_dates": len(inconsistent_dates_indices),
+        "inconsistent_completion": len(inconsistent_completion_indices),
+        "inconsistent_service": len(inconsistent_service_indices),
+        "inconsistent_territory": len(inconsistent_territory_indices)
     }
 
     if len(inconsistent_weekday_indices) > 0:
-        affected_indices["inconsistent_weekday_count"] = inconsistent_weekday_indices
+        affected_indices["inconsistent_weekday"] = inconsistent_weekday_indices
     if len(inconsistent_dates_indices) > 0:
-        affected_indices["inconsistent_dates_count"] = inconsistent_dates_indices
+        affected_indices["inconsistent_dates"] = inconsistent_dates_indices
     if len(inconsistent_completion_indices) > 0:
-        affected_indices["inconsistent_completion_count"] = inconsistent_completion_indices
+        affected_indices["inconsistent_completion"] = inconsistent_completion_indices
     if len(inconsistent_service_indices) > 0:
-        affected_indices["inconsistent_service_count"] = inconsistent_service_indices
+        affected_indices["inconsistent_service"] = inconsistent_service_indices
     if len(inconsistent_territory_indices) > 0:
-        affected_indices["inconsistent_territory_count"] = inconsistent_territory_indices
+        affected_indices["inconsistent_territory"] = inconsistent_territory_indices
 
 
     for name, count in statistics["in_record_consistency"].items():
         if count > 0:
             problems_found[name] = count 
-        numerical_results[name] = count 
+        numerical_results[f"{name}_count"] = count 
 
     # CROSS RECORD CONSISTENCY ============================================
     # do records referring to the same thing agree? 
@@ -597,8 +597,10 @@ def get_affected_indices(context, audit_name, problem_key):
     current_audit = context["data_audit"]["current_audit"]
     affected_indices = current_audit[audit_name]["affected_indices"]
 
-    return affected_indices[problem_key]
+    if problem_key not in affected_indices:
+        raise ValueError("Problem not identified by the audit")
 
+    return affected_indices[problem_key]
 
 def clean_types(context, cleaning_plan):
     data = context["data"].copy()
@@ -997,14 +999,216 @@ def clean_sus_values(context, cleaning_plan):
         "numerical_results": numerical_results
     }
 
-def clean_consistency(context):
-    data = context["data"]
+def clean_consistency(context, cleaning_plan):
+    data = context["data"].copy()
     previous_row_count = len(data)
+
     actions = {}
     modifications = {}
     numerical_results = {}
 
-    # Perform cleaning here
+    for instruction in cleaning_plan:
+        problem_key = instruction["problem"]
+
+        if problem_key in actions:
+            raise ValueError("Problem already addressed")
+
+        indices = get_affected_indices(context, "audit_consistency", problem_key)
+
+        remaining_indices = []
+
+        for index in indices:
+            if index in data.index:
+                remaining_indices.append(index)
+
+        indices = remaining_indices
+
+        corrected_count = 0
+        missing_count = 0
+        removed_count = 0
+        retained_count = 0
+
+        # GENERAL CONSISTENCY ==================================================
+            #1) whitespace: strip all whitespace 
+            #2) Empty strings: send to the imputer 
+            #3) Category variations: standardise capitalisation and whitespace
+                # according to format seen in dataset 
+        
+        # endswith, remove suffix idea from chatGPT
+        if problem_key.endswith("_whitespace"):
+            column = problem_key.removesuffix("_whitespace")
+            strategy = "strip"
+
+            for index in indices:
+                value = data.at[index, column]
+                data.at[index, column] = value.strip() # actually remove it 
+                corrected_count += 1
+
+        elif problem_key.endswith("_empty_strings"):
+            column = problem_key.removesuffix("_empty_strings")
+            strategy = "set_missing"
+
+            data.loc[indices, column] = float("nan")
+            missing_count = len(indices)
+
+        elif problem_key.endswith("_variations"):
+            column = problem_key.removesuffix("_variations")
+            strategy = "standardise"
+
+            for index in indices:
+                value = data.at[index, column]
+
+                if isinstance(value, str):
+                    standardised_value = value.strip()
+
+                    if column == "primary_genre":
+                        standardised_value = standardised_value.title()
+                    elif column == "territory":
+                        standardised_value = standardised_value.upper()
+                    elif column == "service":
+                        for service in context["schema"]["fictional_services"]:
+                            if standardised_value.lower() == service.lower(): # if te spelling matches
+                                standardised_value = service
+
+                    if value != standardised_value:
+                        data.at[index,column] = standardised_value # fix whatever you find to be non standard
+                        corrected_count += 1 
+                    
+        # IN RECORD CONSISTENCY =========================================================
+            #1) Week_start before release_year: remove inconsistent records
+            #2) Positive completion rate with zero watch hours: remove or retain (LLM chooses)
+            #3) Week_start not a Monday: remove 
+            #4) service and territory: correct if possible, otherwise remove 
+
+        elif problem_key == "inconsistent_dates":
+            strategy = "remove"
+            data = data.drop(index = indices)
+            removed_count = len(indices)
+
+        elif problem_key == "inconsistent_completion":
+            strategy = instruction["strategy"]
+
+            if strategy == "remove":
+                data = data.drop(index=indices)
+                removed_count = len(indices)
+
+            elif strategy == "retain":
+                retained_count = len(indices)
+
+            else:
+                raise ValueError("Invalid strategy")
+
+        elif problem_key == "inconsistent_weekday":
+            strategy = "remove"
+
+            data = data.drop(index=indices)
+            removed_count = len(indices)
+
+        elif problem_key == "inconsistent_service":
+            strategy = "correct_or_remove"
+
+            # similar logic to before when checking for variations 
+            for index in indices:
+                value = data.at[index, "service"]
+                matched = False
+
+                if isinstance(value, str):
+                    for service in context["schema"]["fictional_services"]:
+                        if value.strip().lower() == service.lower():
+                            # we can technically do more rigorous testing like checking for 
+                            # spelling mistakes, however I did not have enough time 
+                            if value != service:
+                                data.at[index, "service"] = service
+                                corrected_count += 1
+
+                            matched = True
+                            break
+
+                if not matched:
+                    data = data.drop(index=index)
+                    removed_count += 1
+
+        elif problem_key == "inconsistent_territory": 
+            strategy = "correct_or_remove"
+
+            for index in indices:
+                value = data.at[index, "territory"]
+                matched = False
+
+                if isinstance(value, str):
+                    for territory in context["schema"]["territory_codes"]:
+                        if value.strip().lower() == territory.lower():
+                            if value != territory:
+                                data.at[index, "territory"] = territory
+                                corrected_count += 1
+
+                            matched = True
+                            break
+                if not matched:
+                    data = data.drop(index = index)
+                    removed_count += 1
+
+        
+        # CROSS RECORD CONSISTNECY ===================================
+            #1) Series_id: use most frequent value found 
+            #2) # record_id: remove or retain (LLM decides)
+
+        # chatGPT assited throughout this 
+        elif problem_key in [
+            "series_id_series_title_inconsistencies",
+            "series_id_primary_genre_inconsistencies",
+            "series_id_release_year_inconsistencies"
+        ]:
+            strategy = "mode" # most commmon value 
+
+            column = problem_key.removeprefix("series_id_")
+            column = column.removesuffix("_inconsistencies")
+
+            # from the audit, get the series id, and have only one of it 
+            affected_series = data.loc[indices, "series_id"].unique()
+
+            for series_id in affected_series:
+                records = data.loc[data["series_id"] == series_id]
+                mode = records[column].mode()
+                # mode of pandas can return more than one if there are equal occurences
+                correct_value = mode.iloc[0]  # so choose the first one, it shouldnt matter
+
+                for index in records.index:
+                    value = data.at[index, column]
+
+                    if pd.notna(value) and value != correct_value: # not na check from chatGPT
+                        data.at[index, column] = correct_value
+                        corrected_count += 1
+
+        elif problem_key == "record_id_inconsistencies":
+            strategy = instruction["strategy"]
+
+            if strategy == "remove":
+                data = data.drop(index=indices)
+                removed_count = len(indices)
+
+            elif strategy == "retain":
+                retained_count = len(indices)
+
+            else:
+                raise ValueError("Invalid strategy")
+
+        else: raise ValueError("you tried to solve an unknown consistency problem")
+        actions[problem_key] = strategy
+
+        modifications[problem_key] = {
+            "corrected_count": corrected_count,
+            "missing_count": missing_count,
+            "removed_count": removed_count,
+            "retained_count": retained_count
+        }
+
+        numerical_results[f"{problem_key}_corrected_count"] = corrected_count
+        numerical_results[f"{problem_key}_set_missing_count"] = missing_count
+        numerical_results[f"{problem_key}_removed_count"] = removed_count
+        numerical_results[f"{problem_key}_retained_count"] = retained_count
+
+    context["data"] = data
 
     return {
         "actions": actions,
@@ -1013,14 +1217,6 @@ def clean_consistency(context):
         "new_row_count": len(context["data"]),
         "numerical_results": numerical_results
     }
-
-CLEANING_FUNCTIONS = {
-    "clean_types": clean_types,
-    "clean_missing_vals": clean_missing_vals,
-    "clean_duplicates": clean_duplicates,
-    "clean_sus_values": clean_sus_values,
-    "clean_consistency": clean_consistency,
-}
 
 # after implementing the specs for clean_types, 
 # I asked chatGPT to implement the rest, and verified them visually, 
