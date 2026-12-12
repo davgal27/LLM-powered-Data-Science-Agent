@@ -1,2 +1,6 @@
 def specialisation_complete(context):
-    # to implement 
+    return False
+
+SPECIALISATION_FUNCTIONS = {}
+
+SPECS_SPECS = {}

@@ -5,9 +5,9 @@ import httpx
 from agent.verification import check_cleaning_decision, numerical_verification, check_specialisation_decision
 from tools.specialisation_functions import specialisation_complete
 from agent.communication import setup_response, CLEANING_PHASE_OVER, SPECIALISATION_PHASE_OVER
-from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS, run_the_numbers
+from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS
 from agent.output_manager import log, gen_decision_log, gen_llm_trace
-from tools.cleaning_functions import audit, problems_remain
+from tools.cleaning_functions import audit, problems_remain, compact_audit, compact_schema
 # agent loop adapted from step 7 of the provided notebook
 ''' pseudocode kept for ease of reference while implementing
 history = [user_request]
@@ -59,11 +59,10 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     context["data_audit"]["clean_slate_audit"] = clean_slate_audit
     context["data_audit"]["current_audit"] = clean_slate_audit
 
-    history.append({ # would have forgotten to append history again if not for chatGPT suggestion
+    history.append({ 
         "role": "user",
         "content": json.dumps({
-            "schema": context["schema"],
-            "initial_audit": clean_slate_audit
+            "schema": compact_schema(context["schema"])
         })
     })
     current_phase = "cleaning"
@@ -105,20 +104,45 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             allowed = []
         tools = get_all_tools(allowed)
 
+        if current_phase == "cleaning":
+            to_give_llm = [
+                {"role": "system", "content": system},
+                {"role": "user", "content": task},
+                {
+                    "role": "user",
+                    "content": json.dumps({
+                        "schema": compact_schema(context["schema"]),
+                        "current_row_count": len(context["data"]),
+                        "current_audit": compact_audit(
+                            context["data_audit"]["current_audit"]
+                        ),
+                        "previous_actions": [
+                            {
+                                "tool": entry["action"]["name"],
+                                "modifications": entry["modifications"]
+                            }
+                            for entry in context["data_audit"]["cleaning_history"][-1:]
+                        ]
+                    }, separators=(",", ":"))
+                }
+            ]
+        else:
+            to_give_llm = list(history)
+
         #reply = model(history, tools) -> make one LLM request
         try: 
-            reply = setup_response(config, client, history, options, tools)
+            reply = setup_response(config, client, to_give_llm, options, tools)
 
         except (ConnectionError, ollama.ResponseError) as err:
-            gen_llm_trace(output_dir, "model_error", step,model_id=config["model"], messages=history, error=str(err))
+            gen_llm_trace(output_dir, "model_error", step,model_id=config["model"], messages=to_give_llm, error=str(err))
             raise 
 
         except httpx.TimeoutException as err: # request timeout
-            gen_llm_trace(output_dir, "request_timeout", step,model_id=config["model"], messages=history, error=str(err))
+            gen_llm_trace(output_dir, "request_timeout", step,model_id=config["model"], messages=to_give_llm, error=str(err))
             raise # dont convert this into a timeout error to distinguish between the req and wallclock timeouts
 
         # successfull model response    
-        gen_llm_trace(output_dir, "model_call", step, model_id=reply.model, messages=history, response=reply.message)
+        gen_llm_trace(output_dir, "model_call", step, model_id=reply.model, messages=to_give_llm, response=reply.message)
 
         # history.append(reply) 
         history.append(reply.message)
@@ -143,8 +167,17 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
         # if not reply.requests_tool:
         if not reply.message.tool_calls:
-            # return "Stopped for another reason"
-            return "Stopped for another reason", history
+            # return "Stopped for another reason" (in this case, no tool was called)
+            print("WARNING: Model did not call a tool.")
+            gen_llm_trace(output_dir, "missing_tool_call", step,model_id=reply.model,error="Model returned no tool call.")
+
+            history.append({
+                "role": "user",
+                "content": ("A tool call is required in this phase. "
+                    "Choose ONE available tool based on the audit.")
+            })
+
+            continue
 
         # for request in reply.tool_requests:
         for index, request in enumerate(reply.message.tool_calls):
@@ -171,7 +204,6 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             if not is_error and tool_type == "cleaning":
                 after_audit = audit(context)
                 context["data_audit"]["current_audit"] = after_audit # for phase transitions 
-                result["updated_audit"] = after_audit # to send to the LLM
                 for audit_result in after_audit.values():
                     what_python_gave.update(audit_result["numerical_results"])
 
@@ -215,7 +247,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 if "REASONING:" in reply.message.content:
                     reasoning = reply.message.content.split("REASONING:", 1)[1].strip()
 
-            gen_decision_log(output_dir, step, history, proposed_action, executed_action, result, reasoning,
+            gen_decision_log(output_dir, step, to_give_llm, proposed_action, executed_action, result, reasoning,
                 is_error, check_of_decision)
 
             #history.append(result)

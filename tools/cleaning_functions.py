@@ -12,6 +12,29 @@ def audit(context): # audit wrapper func
 
     return results
 
+def compact_audit(audit_results):
+    compact_results = {}
+
+    for name, result in audit_results.items():
+        if result["found_problem"]:
+            compact_results[name] = result["problems_found"]
+
+    return compact_results
+
+def compact_schema(schema):
+    return {
+        "primary_key": schema["primary_key"],
+        "unit_of_observation": schema["unit_of_observation"],
+        "column_roles": schema["column_roles"],
+        "columns": [
+            {
+                key: value
+                for key, value in column.items()
+                if key != "definition"
+            }
+            for column in schema["columns"]
+        ]
+    }
 # we might not be able to solve eveyrthing in 8 cleaning steps,
 # so we append whatveer remains after the last audit as limitations
 def problems_remain(current_audit):
@@ -1423,7 +1446,7 @@ CLEANING_SPECS = {
             }
         }
     },
-    
+
     "clean_consistency": {
         "type": "function",
         "function": {

@@ -24,7 +24,8 @@ def main():
 
     options = {
         "temperature": model_config["temperature"],
-        "seed": model_config["seed"]
+        "seed": model_config["seed"],
+        "num_ctx": model_config["context_size"]
     }
 
     # initialise the files from the cli args 
