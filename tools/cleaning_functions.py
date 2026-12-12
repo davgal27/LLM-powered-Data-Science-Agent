@@ -589,7 +589,7 @@ def get_affected_indices(context, audit_name, problem_key):
 
 
 def clean_types(context, cleaning_plan):
-    data = context["data"]
+    data = context["data"].copy()
     previous_row_count = len(data)
     actions = {}
     modifications = {}
@@ -600,33 +600,105 @@ def clean_types(context, cleaning_plan):
 
     for instruction in cleaning_plan:
         column = instruction["column"]
+        if column in actions: # prevent multiple strategies in one column
+            raise ValueError("Column already addressed") # chatGPT suggestion
         strategy = instruction["strategy"]
         problem_key = f"{column}_type_mismatch"
         indices = get_affected_indices(context, "audit_types", problem_key)
+
+        remaining_indices = [] # prevent attempting to remove a previously removed row
+        for index in indices:
+            if index in data.index:
+                remaining_indices.append(index)
+        indices = remaining_indices
+
         expected_type = type_audit["problems_found"][problem_key]["expected_type"]
+        
+        converted_count = 0
+        failed_count = 0
+        missing_count = 0
+        removed_count = 0
+        retained_count = 0
 
         if strategy == "convert":
-            pass
 
-        elif strategy == "set_missing":
-            pass
+            data[column] = data[column].astype(object) # prevent pandas rejecting assingments during conversion (chatGPT)
+            for index in indices: 
+                value = data.at[index,column]
+                try: 
+                    if expected_type in ["string", "category"]:
+                        converted_value = str(value)
+
+                    elif expected_type == "integer":
+                        num = float(value)
+                        if num % 1 != 0:
+                            raise ValueError("Not a whole number")
+                        converted_value = int(num)
+
+                    elif expected_type in ["float", "float_nullable"]:
+                        converted_value = float(value)
+
+                    elif expected_type == "date":
+                        converted_value = pd.to_datetime(value).strftime("%Y-%m-%d")
+
+                    elif expected_type == "boolean_as_0_1":
+                        num = float(value)
+                        if num not in [0, 1]:
+                            raise ValueError("Invalid boolean")
+                        converted_value = int(num)
+                    else:
+                        raise ValueError("Unsupported data type")
+
+                    if pd.isna(converted_value): # recommended by chatGPT
+                        raise ValueError("Conversion produced a missing value")
+                    
+                    data.at[index, column] = converted_value
+                    converted_count += 1
+                
+                except (ValueError, TypeError, OverflowError): # overflow error suggested by chatGPT
+                    failed_count += 1
+            data[column] = data[column].infer_objects() # pandas gets column type after conversion
+
+        elif strategy == "set_missing": # then cleaned by imputation 
+            data.loc[indices, column] = float("nan")
+            missing_count = len(indices)
 
         elif strategy == "remove":
-            pass
+            data = data.drop(index=indices)
+            removed_count = len(indices)
 
         elif strategy == "retain":
-            pass
+            # do absolutely nothing! 
+            retained_count = len(indices)
 
         else:
             raise ValueError("Invalid cleaning strategy")
+        
+        actions[column] = strategy
 
-    return {
-        "actions": actions,
-        "modifications": modifications,
-        "previous_row_count": previous_row_count,
-        "new_row_count": len(context["data"]),
-        "numerical_results": numerical_results
-    }
+
+        modifications[column] = {
+            "converted_count": converted_count,
+            "failed_count": failed_count,
+            "missing_count": missing_count,
+            "removed_count": removed_count,
+            "retained_count": retained_count
+        }
+        numerical_results[f"{column}_converted_count"] = converted_count
+        numerical_results[f"{column}_failed_count"] = failed_count
+        numerical_results[f"{column}_set_missing_count"] = missing_count
+        numerical_results[f"{column}_removed_count"] = removed_count
+        numerical_results[f"{column}_retained_count"] = retained_count
+
+        context["data"] = data # update the context (chatGPT reminded me to do this)
+
+        return {
+            "actions": actions,
+            "modifications": modifications,
+            "previous_row_count": previous_row_count,
+            "new_row_count": len(context["data"]),
+            "numerical_results": numerical_results
+        }
 
 def clean_missing_vals(context):
     data = context["data"]
