@@ -377,17 +377,81 @@ def audit_consistency(context):
     # do values in a single row agree with each other? 
     # I identified some areas where inconsitency can arise:
         #1) week_start date before the release_year
-        #2) zero active accounts and positive viewing hrs
-        #3) positive completion rate, with zero watch hours 
-        #4) week_start should always be monday 
-        #5) service and territory must be within the available options (chatGPT pointed this out)
-    
+        #2) positive completion rate, with zero watch hours 
+        #3) week_start should always be monday 
+        #4) service and territory must be within the available options (chatGPT pointed this out)
+
+        # I was going to catch the case where we have zero accounts,
+        # and positive watch hours, however, besides it being one less check to implement,
+        # that people may be watching with no account, we aren't given info on the 
+        # services themselves and their regulation. 
 
     available_services = schema["fictional_services"]
     available_territories = schema["territory_codes"]
 
-    inconsistent_week_start = 0
-    z
+    inconsistent_dates_count = 0
+    inconsistent_completion_count = 0
+    inconsistent_weekday_count = 0
+    inconsistent_service_count = 0
+    inconsistent_territory_count = 0
+
+    # idea of the try/except structure from chatGPT
+    # aswell as using float() to compare (done to ensure numerical values for comparison)
+    for index, record in data.iterrows():
+        # gather every value we need to compare 
+        week_start = record["week_start"]
+        release_year = record["release_year"]
+        completion_rate = record["completion_rate"]
+        watch_hours = record["watch_hours"]
+        service = record["service"]
+        territory = record["territory"]
+
+        # start with 1 and 3 together 
+        try: # get the date of the week
+            date = pd.to_datetime(week_start, format = "%Y-%m-%d")
+        except (ValueError, TypeError):
+            date = None
+
+        if pd.notna(date):
+            try:
+                if date.weekday() != 0: # pandas uses 0 as monday
+                    inconsistent_weekday_count += 1
+
+                if float(release_year) > date.year:
+                    inconsistent_dates_count += 1
+            except (ValueError, TypeError):
+                pass 
+        # 2
+        try:
+            if float(completion_rate) > 0 and float(watch_hours) == 0:
+                inconsistent_completion_count += 1
+        except (ValueError, TypeError):
+            pass 
+
+        # 4
+        if pd.notna(service):
+            if service not in available_services:
+                inconsistent_service_count += 1
+
+        if pd.notna(territory):
+            if territory not in available_territories:
+                inconsistent_territory_count += 1
+
+    statistics["in_record_consistency"] = {
+        "inconsistent_weekday_count": inconsistent_weekday_count,
+        "inconsistent_dates_count": inconsistent_dates_count,
+        "inconsistent_completion_count": inconsistent_completion_count,
+        "inconsistent_service_count": inconsistent_service_count,
+        "inconsistent_territory_count": inconsistent_territory_count
+    }
+
+    for name, count in statistics["in_record_consistency"].items():
+        if count > 0:
+            problems_found[name] = count 
+
+        numerical_results[name] = count 
+
+        
 
 
 
