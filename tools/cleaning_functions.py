@@ -1218,9 +1218,58 @@ def clean_consistency(context, cleaning_plan):
         "numerical_results": numerical_results
     }
 
+
+CLEANING_FUNCTIONS = {
+    "clean_types": clean_types,
+    "clean_missing_vals": clean_missing_vals,
+    "clean_duplicates": clean_duplicates,
+    "clean_sus_values": clean_sus_values,
+    "clean_consistency": clean_consistency
+}
+
 # after implementing the specs for clean_types, 
-# I asked chatGPT to implement the rest, and verified them visually, 
+# I asked chatGPT to implement the rest, and then verified them visually, 
 # since the structure is exactly the same 
 CLEANING_SPECS = {
-    
+    "clean_types": {
+        "type": "function",
+        "function": {
+            "name": "clean_types",
+            "description": (
+                "Resolve data type mismatches identified by the audit. "
+                "Choose an appropriate cleaning strategy for each affected column."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cleaning_plan": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "column": {
+                                    "type": "string"
+                                },
+                                "strategy": {
+                                    "type": "string",
+                                    "enum": [
+                                        "convert",
+                                        "set_missing",
+                                        "remove",
+                                        "retain"
+                                    ]
+                                }
+                            },
+                            "required": ["column", "strategy"],
+                            "additionalProperties": False
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": ["cleaning_plan"],
+                "additionalProperties": False
+
+            }
+        }
+    }
 }
