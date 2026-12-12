@@ -1336,4 +1336,41 @@ CLEANING_SPECS = {
             }
         }
     },
+    
+    "clean_duplicates": {
+        "type": "function",
+        "function": {
+            "name": "clean_duplicates",
+            "description": (
+                "Remove duplicates identified by audit_duplicates, "
+                "keeping the first occurrence. "
+                "Exact duplicates must be addressed before primary key duplicates."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cleaning_plan": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                        "exact_duplicates",
+                                        "primary_key_duplicates"
+                                    ]
+                                }
+                            },
+                            "required": ["problem"],
+                            "additionalProperties": False
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": ["cleaning_plan"],
+                "additionalProperties": False
+            }
+        }
+    },
 }
