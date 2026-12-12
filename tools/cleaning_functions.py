@@ -1,5 +1,11 @@
 import math
 import pandas as pd
+import numpy as np 
+from sklearn.linear_model import LinearRegression
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.impute import KNNImputer
+from sklearn.preprocessing import StandardScaler
+
 def audit(context): # audit wrapper func
     results = {}
 
@@ -708,14 +714,152 @@ def clean_types(context, cleaning_plan):
             "numerical_results": numerical_results
         }
 
-def clean_missing_vals(context):
-    data = context["data"]
+# Regression, kNN implementations adapted from 
+# https://medium.com/@Cambridge_Spark/tutorial-introduction-to-missing-data-imputation-4912b51c34eb
+def clean_missing_vals(context, cleaning_plan):
+    data = context["data"].copy()
     previous_row_count = len(data)
+
     actions = {}
     modifications = {}
     numerical_results = {}
 
-    # Perform cleaning here
+    for instruction in cleaning_plan:
+        column = instruction["column"]
+
+        if column in actions:
+            raise ValueError("Column already addressed")
+
+        strategy = instruction["strategy"]
+        problem_key = f"{column}_missing_values"
+
+        indices = get_affected_indices(
+            context, "audit_missing_vals", problem_key
+        )
+
+        remaining_indices = []
+
+        for index in indices:
+            if index in data.index:
+                remaining_indices.append(index)
+
+        indices = remaining_indices
+
+        imputed_count = 0
+        failed_count = 0
+        removed_count = 0
+        retained_count = 0
+
+        # I'm not sure if all these imputation strategies are overkill,
+        # however i find the decision of how to impute a value quite interesting
+        # so I did my best to include as many methods as I could find 
+
+        if strategy == "mean":
+            imputed_value = data[column].mean()
+            data.loc[indices, column] = imputed_value
+
+        elif strategy == "median":
+            imputed_value = data[column].median()
+            data.loc[indices, column] = imputed_value
+
+        elif strategy == "mode":
+            modes = data[column].mode()
+
+            if len(modes) > 0:
+                imputed_value = modes.iloc[0]
+                data.loc[indices, column] = imputed_value
+        
+        elif strategy == "ratio": 
+            reference_column = instruction["reference_column"]
+            observed = data[[column, reference_column]].dropna()
+
+            sum_y = observed[column].sum()
+            sum_x = observed[reference_column].sum()
+
+            if sum_x == 0: # check from chatGPT
+                raise ValueError("div by zero error")
+
+            ratio = sum_y/sum_x
+
+            for index in indices:
+                x = data.at[index, reference_column]
+                if pd.notna(x): #only attempt imputation if reference is available (chatGPT suggestion)
+                    imputed_values = ratio * x 
+                    data.at[index,column] = imputed_values# successfully impute 
+
+        elif strategy == "regression":
+            reference_column = instruction["reference_column"]
+            observed = data[[column, reference_column]].dropna()
+
+            if len(observed) < 2: # check from chatGPT: need 2 for it to be linear
+                raise ValueError("Insufficient obervations for regression")
+
+            missing_reference = data.loc[indices, [reference_column]].dropna()
+
+            X = observed[[reference_column]]
+            y = observed[column]
+
+            lm = LinearRegression().fit(X, y)
+            if len(missing_reference) > 0: # validation from chatGPT
+                imputed_values = lm.predict(missing_reference)
+                data.loc[missing_reference.index, column] = imputed_values
+
+        # random hot_deck instead of NN hot deck due to time constraints
+        # https://kflisikowsky.github.io/Descriptive_Statistics/wrangling/#how-to-deal-with-missing-data
+        elif strategy == "hot_deck":
+            non_null_values = data[column].dropna().values
+            if len(non_null_values) == 0: # check from chatGPT
+                raise ValueError("No available donor values")
+            data[column] = data[column].apply(lambda x: np.random.choice(non_null_values) if pd.isna(x) else x)
+
+        elif strategy == "knn":
+            predictors = instruction["predictors"]
+            observed = data[predictors + [column]].dropna()
+
+            if len(observed) < 3:
+                raise ValueError("Insufficient observations for kNN") # like for regression
+            
+            knn = KNeighborsRegressor(3, weights="distance")
+            model_3nn = knn.fit(observed.loc[:, predictors], observed.loc[:, column])
+
+            missing_data = data.loc[indices, predictors].dropna()
+
+            if len(missing_data) > 0: # same check as for regresion
+                imputed_values = model_3nn.predict(missing_data)
+                data.loc[missing_data.index, column] = imputed_values
+
+        elif strategy == "remove":
+            data = data.drop(index=indices)
+            removed_count = len(indices)
+
+        elif strategy == "retain":
+            # do nothing once again 
+            retained_count = len(indices)
+
+        else:
+            raise ValueError("Invalid cleaning strategy")
+
+        if strategy not in ["remove", "retain"]:
+            for index in indices:
+                if pd.isna(data.at[index, column]): #check by chatGPT
+                    failed_count += 1
+                else:
+                    imputed_count += 1
+
+        actions[column] = strategy
+        modifications[column] = {
+            "imputed_count": imputed_count,
+            "failed_count": failed_count,
+            "removed_count": removed_count,
+            "retained_count": retained_count
+        }
+
+        numerical_results[f"{column}_imputed_count"] = imputed_count
+        numerical_results[f"{column}_imputation_failed_count"] = failed_count
+        numerical_results[f"{column}_removed_count"] = removed_count
+        numerical_results[f"{column}_retained_count"] = retained_count
+
+    context["data"] = data
 
     return {
         "actions": actions,
@@ -732,7 +876,7 @@ def clean_duplicates(context):
     modifications = {}
     numerical_results = {}
 
-    # Perform cleaning here
+    
 
     return {
         "actions": actions,
@@ -783,6 +927,10 @@ CLEANING_FUNCTIONS = {
     "clean_sus_values": clean_sus_values,
     "clean_consistency": clean_consistency,
 }
+
+# after implementing the specs for clean_types, 
+# I asked chatGPT to implement the rest, and verified them visually, 
+# since the structure is exactly the same 
 CLEANING_SPECS = {
     
 }
