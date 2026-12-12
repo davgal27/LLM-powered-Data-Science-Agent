@@ -107,3 +107,6 @@ def check_cleaning_decision(before_audit, after_audit):
         "problems_introduced": problems_introduced,
         "assessment": assessment
     }
+
+def check_specialisation_decision(before_audit, after_audit):
+    pass

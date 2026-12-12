@@ -302,6 +302,7 @@ def audit_sus_values(context):
         "numerical_results": numerical_results
     }
 
+# throughout this function, chatGPT was continuously prompted for guidance in implementation
 def audit_consistency(context):
     data = context["data"]
     problems_found = {}
@@ -373,9 +374,20 @@ def audit_consistency(context):
         numerical_results[f"{name}_variation_count"] = variation_count
 
     # IN RECORD CONSISTENCY ==================================
+    # do values in a single row agree with each other? 
+    # I identified some areas where inconsitency can arise:
+        #1) week_start date before the release_year
+        #2) zero active accounts and positive viewing hrs
+        #3) positive completion rate, with zero watch hours 
+        #4) week_start should always be monday 
+        #5) service and territory must be within the available options (chatGPT pointed this out)
+    
 
+    available_services = schema["fictional_services"]
+    available_territories = schema["territory_codes"]
 
-
+    inconsistent_week_start = 0
+    z
 
 
 
@@ -388,39 +400,6 @@ def audit_consistency(context):
         "statistics": statistics,
         "numerical_results": numerical_results
     }
-
-def audit_misleading_assoc(context):
-    data = context["data"]
-    problems_found = {}
-    statistics = {}
-    numerical_results = {}
-
-    # Perform auditing here
-
-    return {
-        "found_problem": bool(problems_found),
-        "problems_found": problems_found,
-        "current_row_count": len(data),
-        "statistics": statistics,
-        "numerical_results": numerical_results
-    }
-
-def audit_time_dependencies(context):
-    data = context["data"]
-    problems_found = {}
-    statistics = {}
-    numerical_results = {}
-
-    # Perform auditing here
-
-    return {
-        "found_problem": bool(problems_found),
-        "problems_found": problems_found,
-        "current_row_count": len(data),
-        "statistics": statistics,
-        "numerical_results": numerical_results
-    }
-
 
 # ========================================================
 #                        CLEANING
@@ -531,7 +510,5 @@ AUDIT_FUNCTIONS = {
     "audit_missing_vals": audit_missing_vals,
     "audit_duplicates": audit_duplicates,
     "audit_sus_values": audit_sus_values,
-    "audit_consistency": audit_consistency,
-    "audit_misleading_assoc": audit_misleading_assoc,
-    "audit_time_dependencies": audit_time_dependencies
+    "audit_consistency": audit_consistency
 }
