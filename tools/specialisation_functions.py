@@ -221,25 +221,6 @@ def plot_spotlight_effect(context):
     # data = data.dropna() -> dont do this here because we will later have stricter criteria on what to allow 
 
     # 2) Calculate what you need to plot the data ================================================
-    relavant_weeks = [-3,-2,-1,0,1,2,3]
-    # how many spotlight events do we have in total? 
-    spotlight_count = int((data["spotlight_week"] == 1).sum())
-    spotlight_rows = data[data["spotlight_week"] == 1]
-
-    trajectories = [] # holds 7 points for each time there was a spotlight for any series 
-
-    for _, event in spotlight_rows.iterrows():
-        # get the observations for series x territory
-        group_observ = data[
-            (data["series_id"] == event["series_id"]) &
-            (data["territory"] == event["territory"])
-        ]
-        group_observ = group_observ.sort_values("week_start")
-        spotlight_date = event["week_start"]
-
-        # now, we only want to plot valid 7 week windows: 
-        if pd.isna(spotlight_date):
-            continue    # 2) Calculate what you need to plot the data ================================================
     relavant_weeks = [-3,-2,-1,0,1,2,3,4,5]
     # how many spotlight events do we have in total? 
     spotlight_count = int((data["spotlight_week"] == 1).sum())
