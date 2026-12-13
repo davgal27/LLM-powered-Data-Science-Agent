@@ -1,8 +1,9 @@
-import math
 import pandas as pd
 import numpy as np
-from scipy.stats import shapiro
+import matplotlib.pyplot as plt
+import os
 from itertools import combinations
+import seaborn as sns
 
 def eda_numerical(context):
     data = context["data"]
@@ -174,9 +175,6 @@ def eda_correlations(context):
         "eda_statistics": eda_statistics,
         "numerical_results": numerical_results
     }
-
-
-
 # eda provides general descriptive statistics to the LLM
 # from this EDA, we then tell the LLM to choose which visualisation they would like to do,
 # For each visualisation chosen, they have to specify which statistic influenced their decision
@@ -202,23 +200,123 @@ def eda(context):
         "numerical_results": numerical_results
     }
 
+# note: something I found very useful for the plotting code, was having chatGPT generate an example
+# of what I wanted to plot, and then having the plot infront of me as refernce whilst implementing
+# most of the plotting code was repetition between the functions, however for things like captions merging into the plot
+# and overall neatness, AI was used extensively. 
 
+# How does viewership change during the three weeks before and after a spotlight promotion?
+def plot_spotlight_effect(context):
+    data = context["data"].copy()
+    schema = context["schema"]
 
-#Comparison: How does viewership change during the three weeks before and after a spotlight promotion?
-def plot_comparison(context):
-    pass
+    statistics = {}
+    numerical_results = {}
 
+    return {
+        "plot_path": plot_path,
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
 
-# Relationship: How are marketing activity and user ratings associated? 
-def plot_relationship(context):
-    pass
+# Which genres attract proportionally more viewing hours? 
+def plot_genre_hours(context):
+    data = context["data"].copy()
+    schema = context["schema"]
 
+    numerical_results = {}
 
-# Distribution: How does the distribution of weekly viewing hours across genres differ between territories?
-def plot_distribution(context):
-    pass
+    # 1): Prepare the data
+    data = data[["primary_genre", "watch_hours", "active_accounts"]].copy()
+    for column in ["watch_hours", "active_accounts"]: # check by chatGPT
+        data[column] = pd.to_numeric(data[column], errors = "coerce")
+    # exclude missing and infinite values 
+    data = data.replace([np.inf, -np.inf], np.nan)
+    data = data.dropna()
+    # keep only valid observations 
+    data = data[(data["watch_hours"] >= 0) & (data["active_accounts"] > 0)].copy()
 
+    # 2) Calculate what you need to plot the data 
+    # atch hours per 1000 active accounts 
+    data["normalised_hours"] = (data["watch_hours"] / data["active_accounts"] * 1000)
+    # I use the median because from eda notebook I found normalised hours to be positively skewed
+    genre_hours = data.groupby("primary_genre")["normalised_hours"].median()
 
-# Composition: Do services attract disproportionate viewing relative to their catalogue exposure?
-def plot_composition(context):
-    pass
+    # 3) use the calculations for plotting 
+    genre_hours = genre_hours.sort_values(ascending=True)
+    # create horizontal bar chart
+    fig, ax = plt.subplots(figsize=(10, 7))
+    ax.barh(
+        genre_hours.index,
+        genre_hours.values,
+        color="#2E00D471"
+    )
+
+    # display numerical values beside each bar (chatGPT gave syntax)
+    ax.bar_label(ax.containers[0], fmt="%.2f", padding=4)
+
+    # configure title and axis labels
+    ax.set_title("Relative Viewership Across Genres")
+    ax.set_xlabel("Median watch hours per 1,000 active accounts")
+    ax.set_ylabel("Genre")
+
+    # use a common zero baseline and leave space for labels
+    ax.set_xlim(0, genre_hours.max() * 1.15)
+
+    # remove unnecessary borders
+    ax.spines[["top", "right"]].set_visible(False)
+
+    # add figure caption
+    fig.text(
+        0.5, 0.02,
+        "Genres ranked by median weekly watch hours per 1,000 active accounts.",
+        ha="center",
+        fontsize=10
+    )
+
+    ax.grid(axis="x", alpha = 0.4)
+    ax.set_axisbelow(True)
+    # reserve space for the caption
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+
+    # save the plot
+    plot_path = os.path.join(context["output_dir"],"results", "genre_hours.png")
+
+    fig.savefig(plot_path, dpi=150)
+    plt.close(fig)
+
+    # 4) now store numerical results 
+    for genre, hours in genre_hours.items():
+        numerical_results[f"genre_hours_{genre}_median"] = round(float(hours), 2)
+
+    return {
+        "plot_path": plot_path,
+        "numerical_results": numerical_results
+    }
+
+# which streaming service has greater audience engagement relative to subscriber base?
+def plot_service_engagement(context):
+    data = context["data"].copy()
+    schema = context["schema"]
+
+    statistics = {}
+    numerical_results = {}
+
+    return {
+        "plot_path": plot_path,
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
+# How does genre popularity differ across territories? 
+def plot_genre_territory(context):
+    data = context["data"].copy()
+    schema = context["schema"]
+
+    statistics = {}
+    numerical_results = {}
+
+    return {
+        "plot_path": plot_path,
+        "statistics": statistics,
+        "numerical_results": numerical_results
+    }
