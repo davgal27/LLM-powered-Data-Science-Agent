@@ -76,28 +76,60 @@ def numerical_verification(final_answer, what_python_gave):
 def check_cleaning_decision(before_audit, after_audit):
     problems_resolved = {}
     problems_remaining = {}
-    problems_introduced = {} # idea for this one from chatGPT
+    problems_introduced = {}
+
+    improved = []
+    worsened = []
 
     for audit_function in before_audit:
         problems_before = before_audit[audit_function]["problems_found"]
         problems_after = after_audit[audit_function]["problems_found"]
+        indices_before = before_audit[audit_function]["affected_indices"]
+        indices_after = after_audit[audit_function]["affected_indices"]
+
 
         for p in problems_before:
             if p not in problems_after:
                 problems_resolved[p] = problems_before[p]
             else:
-                problems_remaining[p] = problems_after[p]
+                # did the individual problem improve
+                before_count = len(indices_before[p])
+                after_count = len(indices_after[p])
+                if after_count < before_count:
+                    status = "improved"
+                    improved.append(p)
+                elif after_count > before_count:
+                    status = "worsened"
+                    worsened.append(p)
+                else:
+                    status = "unchanged"
+
+                problems_remaining[p] = {
+                    "before_count": before_count,
+                    "after_count": after_count,
+                    "status": status
+                }
 
         for p in problems_after:
             if p not in problems_before:
                 problems_introduced[p] = problems_after[p]
 
-    if problems_introduced:
-        assessment = "That LLM Decision was terribel, it introduced new prolems!"
+
+    if problems_introduced and len(worsened) > 0:
+        assessment = ("That LLM Decision was incredibly terrible, "
+            "it introduced new problems while somehow making the problem it tried to solve worse!")
+    elif len(worsened) > 0:
+        assessment = "That LLM Decision was terrible, it worsened existing problems!"
+    elif problems_introduced:
+        assessment = "That LLM Decision was terrible, introduced new problems!"
+    elif problems_resolved and len(improved) > 0:
+        assessment = ("That LLM Decision was very good, it resolved problems and improved others!")
     elif problems_resolved:
-        assessment = "That LLM Decision was good, the detected problem was resolved"
+        assessment = "That LLM Decision was good, it resolved existing problems!"
+    elif len(improved) > 0:
+        assessment = "That LLM Decision was decent, it improved existing problems!"
     elif problems_remaining:
-        assessment = "That LLM Decision was mediocre, it didnt fix the problem"
+        assessment = "That LLM Decision was poor, did not improve or resolve any problems."
     else: # if all 3 are empty
         assessment = "No Cleaning was needed. Why did we clean? something must have gone wrong"
 
