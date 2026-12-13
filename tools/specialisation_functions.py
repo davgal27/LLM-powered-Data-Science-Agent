@@ -240,7 +240,7 @@ def plot_spotlight_effect(context):
         # now, we only want to plot valid 7 week windows: 
         if pd.isna(spotlight_date):
             continue    # 2) Calculate what you need to plot the data ================================================
-    relavant_weeks = [-3,-2,-1,0,1,2,3]
+    relavant_weeks = [-3,-2,-1,0,1,2,3,4,5]
     # how many spotlight events do we have in total? 
     spotlight_count = int((data["spotlight_week"] == 1).sum())
     spotlight_rows = data[data["spotlight_week"] == 1]
@@ -311,23 +311,24 @@ def plot_spotlight_effect(context):
         ax.plot(
             relavant_weeks,
             trajectory,
-            color="#0B07F3",
-            alpha=0.15,
+            color="#7FBFF3",
+            alpha=0.5,
             linewidth=1
         )
     # plot the median trajectory
     ax.plot(
         relavant_weeks,
         median_trajectory,
-        color="#0B07F3",
+        color="#003F88",
         linewidth=3,
         marker="o",
         label="Median trajectory"
     )
+    
     # vertical reference line indicating spotlight week
-    ax.axvline(x=0, color="#F10300", linestyle="--", label="Spotlight week")
+    ax.axvline(x=0, color="#E69F00", linestyle="--", label="Spotlight week")
     # horizontal reference line indicating baseline
-    ax.axhline(y=0, color="black", linestyle="--", label="Baseline")
+    ax.axhline(y=0, color="grey", linestyle="--", label="Baseline")
     # configure title and axis labels
     ax.set_title("Viewership Before and After Spotlight Promotions")
     ax.set_xlabel("Weeks relative to spotlight promotion")
@@ -343,7 +344,7 @@ def plot_spotlight_effect(context):
         ha="center",
         fontsize=10
     )
-    ax.grid(axis="x", alpha = 0.4)
+    ax.grid(axis="x", alpha = 0.15)
     ax.set_axisbelow(True)
     ax.legend()
     # reserve space for the caption
