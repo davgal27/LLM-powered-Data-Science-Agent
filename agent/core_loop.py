@@ -207,7 +207,7 @@ def run_agent(system, config, client, options, output_dir, context):
                     context["data_audit"]["cleaning_history"].append({
                         "step": step,
                         "action": proposed_action,
-                        "applied_strategy": result["actions"],
+                        "applied_strategies": result["actions"],
                         "modifications": result["modifications"],
                         "previous_row_count": result["previous_row_count"],
                         "new_row_count": result["new_row_count"]
