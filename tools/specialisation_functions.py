@@ -236,6 +236,9 @@ def plot_genre_hours(context):
     # I use the median because from eda notebook I found normalised hours to be positively skewed
     genre_hours = data.groupby("primary_genre")["normalised_hours"].median()
 
+    if len(genre_hours > 2): # check from chatGPT
+        raise ValueError("not enough genres for comparison")
+
     # 3) use the calculations for plotting ================================================
     genre_hours = genre_hours.sort_values(ascending=True)
     # create horizontal bar chart
@@ -302,6 +305,9 @@ def plot_service_engagement(context):
     data["normalised_hours"] = (data["watch_hours"] / data["active_accounts"] * 1000)
     # from EDA notebook we see positively skewed distributions, so we use median 
     service_hours = data.groupby(["territory", "service"])["normalised_hours"].median().unstack() 
+
+    if not (service_hours.notna().sum(axis=1) >= 2).any():
+        raise ValueError("Insufficient services for comparison.")
 
     # 3) use the calculations for plotting ================================================
     # create grouped vertical bar chart 
@@ -385,6 +391,12 @@ def plot_genre_territory(context):
     # calculate percentage deviation from territory median 
     territory_hours = territory_hours.replace(0, np.nan) # prevent division by zero (chatGPT suggestion)
     genre_deviation = ((genre_hours - territory_hours) / territory_hours) * 100
+
+    genre_deviation = genre_deviation.dropna(axis=0, how="all")
+    genre_deviation = genre_deviation.dropna(axis=1, how="all")
+
+    if genre_deviation.shape[0] < 2 or genre_deviation.shape[1] < 2: # do we have less than 2 rows or less than 2 columns?
+        raise ValueError("Insufficient genre-territory comparisons.")
     
     # 3) use the calculations for plotting ================================================
     # symmetric colour scale centred at zero
