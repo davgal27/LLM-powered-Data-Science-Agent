@@ -3,7 +3,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import os
 from itertools import combinations
-import seaborn as sns
+import seaborn
 
 def eda_numerical(context):
     data = context["data"]
@@ -249,7 +249,7 @@ def plot_genre_hours(context):
     ax.barh(
         genre_hours.index,
         genre_hours.values,
-        color = "#2E00D495"# last 2 digits are opacity 
+        color = "#0B07F3"# last 2 digits are opacity 
     )
 
     # display numerical values beside each bar (chatGPT gave syntax)
@@ -323,14 +323,14 @@ def plot_service_engagement(context):
     fig, ax = plt.subplots(figsize=(10, 7))
     service_hours.plot.bar(
         ax = ax,
-        color = ["#2E00D495", "#E63A95"],
+        color=["#0B07F3", "#F10300"],
         width = 0.75,
         rot = 0
     )
 
     # display numerical values beside each bar
     for container in ax.containers:
-        ax.bar_label(ax.containers[0], fmt="%.2f", padding=4)
+        ax.bar_label(container, fmt="%.2f", padding=4)
 
     # configure title and axis labels
     ax.set_title("Relative Audience Engagement Across Streaming Services")
@@ -383,11 +383,90 @@ def plot_genre_territory(context):
     data = context["data"].copy()
     schema = context["schema"]
 
-    statistics = {}
     numerical_results = {}
+
+    # 1): Prepare the data
+    data = data[["primary_genre", "territory", "watch_hours", "active_accounts"]].copy()
+    for column in ["watch_hours", "active_accounts"]: # check by chatGPT
+        data[column] = pd.to_numeric(data[column], errors = "coerce")
+    # exclude missing and infinite values 
+    data = data.replace([np.inf, -np.inf], np.nan)
+    data = data.dropna()
+    # keep only valid observations 
+    data = data[(data["watch_hours"] >= 0) & (data["active_accounts"] > 0)].copy()
+
+    # 2) Calculate what you need to plot the data 
+    # watch hours per 1000 active accounts 
+    data["normalised_hours"] = (data["watch_hours"] / data["active_accounts"] * 1000)
+    # # EDA showed positively skewed distributions of normalised watch hours across genre-territory combinations, 
+    # which is why median was used once again 
+
+    # calculate median normalised hours for each territory
+    territory_hours = data.groupby("territory")["normalised_hours"].median()
+    # calculate median normalised hours for each genre and territory
+    genre_hours = data.groupby(["primary_genre", "territory"])["normalised_hours"].median().unstack()
+    # calculate percentage deviation from territory median 
+    territory_hours = territory_hours.replace(0, np.nan) # prevent division by zero (chatGPT suggestion)
+    genre_deviation = ((genre_hours - territory_hours) / territory_hours) * 100
+    
+    # 3) use the calculations for plotting
+
+    # symmetric colour scale centred at zero
+    colour_limit = max(1, genre_deviation.abs().max().max())
+
+    # create heatmap
+    fig, ax = plt.subplots(figsize=(10, 7))
+
+    seaborn.heatmap(
+        genre_deviation,
+        ax=ax,
+        annot=True,
+        fmt=".2f",
+        cmap="RdBu_r",
+        center=0,
+        vmin=-colour_limit,
+        vmax=colour_limit,
+        linewidths=0.5,
+        cbar_kws={
+            "label": "Deviation from territory median (%)"
+        }
+    )
+
+    # configure title and axis labels
+    ax.set_title("Relative Genre Popularity Across Territories")
+    ax.set_xlabel("Territory")
+    ax.set_ylabel("Genre")
+
+    ax.tick_params(axis="x", rotation=0)
+    ax.tick_params(axis="y", rotation=0)
+
+    # add figure caption
+    fig.text(
+        0.5, 0.02,
+        "Percentage deviation in median normalised watch hours "
+        "from each territory's median.",
+        ha="center",
+        fontsize=10
+    )
+
+    # reserve space for the caption
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+
+    # save the plot
+    plot_path = os.path.join(context["output_dir"], "results", "genre_territory.png")
+
+    fig.savefig(plot_path, dpi=150)
+    plt.close(fig)
+
+    # 4) now store numerical results 
+    for genre in genre_deviation.index:
+        for territory in genre_deviation.columns:
+            deviation = genre_deviation.loc[genre, territory]
+
+            if pd.notna(deviation):
+                numerical_results[f"genre_territory_{genre}_{territory}_deviation"] = round(float(deviation), 2)
 
     return {
         "plot_path": plot_path,
-        "statistics": statistics,
         "numerical_results": numerical_results
     }
