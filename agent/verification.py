@@ -73,7 +73,22 @@ def numerical_verification(final_answer, what_python_gave):
 
 # I assumed that by a critical check of the decision, we see that
 # the LLM actually resolved what it set out to resolve
-def check_cleaning_decision(before_audit, after_audit):
+def check_cleaning_decision(before_audit, after_audit, result):
+    # Identify statistical outliers deliberately retained
+    retained_outliers = {}
+
+    for problem, strategy in result["actions"].items():
+        if problem.endswith("_outliers") and strategy == "retain":
+            retained_outliers[problem] = (
+                result["modifications"][problem]["retained_count"]
+            )
+
+    # Check whether the action consisted entirely of retaining outliers
+    only_retained_outliers = (bool(retained_outliers) and 
+                              len(retained_outliers) == len(result["actions"]) and 
+                              result["previous_row_count"] == result["new_row_count"])
+    # above code mostly generated from chatGPT to solve the issue that retaining outliers, which may be valid,
+    # was always being marked as a problem. 
     problems_resolved = {}
     problems_remaining = {}
     problems_introduced = {}
@@ -128,6 +143,10 @@ def check_cleaning_decision(before_audit, after_audit):
         assessment = "That LLM Decision was good, it resolved existing problems!"
     elif len(improved) > 0:
         assessment = "That LLM Decision was decent, it improved existing problems!"
+    elif only_retained_outliers:
+        assessment = ("Statistical outliers were deliberately retained. "
+            "No rows were removed. Retention may be appropriate "
+            "because statistical outliers are not necessarily errors.")
     elif problems_remaining:
         assessment = "That LLM Decision was poor, did not improve or resolve any problems."
     else: # if all 3 are empty
@@ -137,7 +156,8 @@ def check_cleaning_decision(before_audit, after_audit):
         "problems_resolved": problems_resolved,
         "problems_remaining": problems_remaining,
         "problems_introduced": problems_introduced,
-        "assessment": assessment
+        "assessment": assessment,
+        "retained_outliers": retained_outliers
     }
 
 def check_specialisation_decision(context, name, variable):

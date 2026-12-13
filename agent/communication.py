@@ -1,9 +1,8 @@
 import ollama
 import json
 import httpx
-from tools.cleaning_functions import compact_audit, compact_schema
+from tools.cleaning_functions import compact_audit, compact_schema, pending_audit
 from agent.output_manager import gen_llm_trace
-import core_loop
 
 # Setup client 
 def setup_client(config):
@@ -59,6 +58,8 @@ def get_reply(config, client, to_give_llm, options, tools, output_dir, step):
     # successfull model response    
     gen_llm_trace(output_dir, "model_call", step, model_id=reply.model, messages=to_give_llm, response=reply.message)
 
+    return reply
+
 def cleaning_messages(system, context, previous_error):
     return [
         {"role": "system", "content": system + "\n" + TOOL_PROMPT},
@@ -70,9 +71,7 @@ def cleaning_messages(system, context, previous_error):
                 "previous_error": previous_error,
                 "schema": compact_schema(context["schema"]),
                 "current_row_count": len(context["data"]),
-                "current_audit": compact_audit(
-                    context["data_audit"]["current_audit"]
-                ),
+                "pending_audit": pending_audit(context),
                 "previous_actions": [
                     {
                         "tool": entry["action"]["name"],
@@ -132,9 +131,13 @@ TOOL_PROMPT = (
     "Do not request multiple tools. "
     "Wait for updated evidence before selecting another tool. "
     "Use only arguments supported by the latest evidence. "
-    "Include REASONING: explaining the evidence, "
-    "your choice and an alternative considered. "
-    "Keep reasoning concise."
+    "Before calling a tool, you MUST provide a brief justification "
+    "in your response content, starting with REASONING: where you "
+    "identify the numerical evidence, explain your chosen action "
+    "and why you prefer it over an alternative. "
+    "Then call EXACTLY ONE tool. "
+    "DO NOT return a tool call without reasoning. "
+    "Keep your justification under 50 words. "
 )
 
 CLEANING_PHASE_PROMPT = (

@@ -1,5 +1,5 @@
 from tools.testing_functions import TESTING_FUNCTIONS, TESTING_SPECS
-from tools.cleaning_functions import CLEANING_FUNCTIONS, CLEANING_SPECS, compact_audit
+from tools.cleaning_functions import CLEANING_FUNCTIONS, CLEANING_SPECS, compact_audit, pending_audit
 from tools.specialisation_functions import SPECIALISATION_FUNCTIONS, SPECS_SPECS
 import jsonschema
 # Main registry
@@ -48,9 +48,7 @@ def get_allowed_tools(allowed, context, previous_error):
 
     if "cleaning" in allowed:
         # Only expose tools that address detected problems
-        current_audit = compact_audit(
-            context["data_audit"]["current_audit"]
-        )
+        current_audit = pending_audit(context)
 
         tools = [
             tool for tool in tools

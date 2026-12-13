@@ -20,6 +20,32 @@ def compact_audit(audit_results):
             compact_results[name] = result["problems_found"]
 
     return compact_results
+# developed largely with assistance of chatGPT 
+def pending_audit(context):
+    current_audit = context["data_audit"]["current_audit"]
+    previous_strategies = {}
+    pending = {}
+
+    # Get the latest executed strategy for each problem
+    for entry in context["data_audit"]["cleaning_history"]:
+        previous_strategies.update(entry["applied_strategies"])
+
+    # Identify problems still requiring a decision
+    for name, result in current_audit.items():
+        remaining = {}
+
+        for problem, evidence in result["problems_found"].items():
+
+            # Statistical outliers have already been assessed
+            if problem.endswith("_outliers"):
+                if previous_strategies.get(problem) == "retain":
+                    continue
+
+            remaining[problem] = evidence
+        if remaining:
+            pending[name] = remaining
+
+    return pending
 
 def compact_schema(schema):
     return {
@@ -37,15 +63,9 @@ def compact_schema(schema):
     }
 # we might not be able to solve eveyrthing in 8 cleaning steps,
 # so we append whatveer remains after the last audit as limitations
-def problems_remain(current_audit):
-    limitations = {}
-    do_any_remain = False
-
-    for name, result in current_audit.items():
-        if result["found_problem"]:
-            do_any_remain = True
-            limitations[name] = result["problems_found"]
-
+def problems_remain(context):
+    limitations = compact_audit(context["data_audit"]["current_audit"])
+    do_any_remain = bool(pending_audit(context))
     return do_any_remain, limitations
 
 
@@ -1032,6 +1052,12 @@ def clean_consistency(context, cleaning_plan):
 
     for instruction in cleaning_plan:
         problem_key = instruction["problem"]
+        # Only allow strategy selection when it is called for 
+        if problem_key in ["inconsistent_completion","record_id_inconsistencies"]:
+            if "strategy" not in instruction:
+                raise ValueError(f"A strategy is required for {problem_key}")
+        elif "strategy" in instruction:
+            raise ValueError(f"{problem_key} has a predetermined strategy")
 
         if problem_key in actions:
             raise ValueError("Problem already addressed")
@@ -1452,12 +1478,12 @@ CLEANING_SPECS = {
         "function": {
             "name": "clean_consistency",
             "description": (
-                "Address general, in-record and cross-record inconsistencies "
-                "identified by audit_consistency. "
+                "Address inconsistencies identified by audit_consistency. "
                 "Use the exact problem keys provided by the audit. "
-                "Most inconsistencies have predetermined correction strategies. "
-                "For inconsistent_completion and record_id_inconsistencies, "
-                "choose whether to remove or retain affected records."
+                "Only provide a strategy for inconsistent_completion "
+                "and record_id_inconsistencies. "
+                "For all other problems, provide only the problem key. "
+                "Python determines their correction strategy."
             ),
             "parameters": {
                 "type": "object",
@@ -1476,13 +1502,11 @@ CLEANING_SPECS = {
                                 "strategy": {
                                     "type": "string",
                                     "description": (
-                                        "Required for inconsistent_completion "
-                                        "and record_id_inconsistencies."
+                                        "Required only for inconsistent_completion "
+                                        "and record_id_inconsistencies. "
+                                        "Omit for all other problems."
                                     ),
-                                    "enum": [
-                                        "remove",
-                                        "retain"
-                                    ]
+                                    "enum": ["remove", "retain"]
                                 }
                             },
                             "required": ["problem"],

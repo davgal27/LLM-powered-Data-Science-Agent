@@ -5,9 +5,9 @@ import ollama
 import httpx
 from pathlib import Path
 import pandas as pd
-
+from threading import Timer
 from agent.interface import parse_cli_args, is_missing, check_schema
-from agent.communication import setup_client, SYSTEM, TASK
+from agent.communication import setup_client, SYSTEM
 from agent.core_loop import run_agent, MAX_STEPS
 from agent.output_manager import initialise_output,gen_run_info, gen_cleaned_data, gen_data_audit, gen_summary, gen_llm_trace, gen_specialisation_results
 
@@ -86,11 +86,15 @@ def main():
     print(f"Schema: {schema_path}")
     print(f"Output: {output_dir}")
     print("Setup completed successfully.")
+    print("")
+    Timer(5, print, args=("Cogitating ...",)).start()
+    Timer(10, print, args=("Discombobulating ...",)).start()
+    Timer(15, print, args=("Taking my sweet time to generate a simple response...",)).start()
     # setup done,  now execute agent
     try:
         signal.alarm(max_timeout)
         client = setup_client(model_config)
-        final_answer = run_agent(TASK, SYSTEM, model_config, client, options, output_dir, context)
+        final_answer = run_agent(SYSTEM, model_config, client, options, output_dir, context)
         signal.alarm(0) # cancel the countdown alarm
 
     # raised from coreloop

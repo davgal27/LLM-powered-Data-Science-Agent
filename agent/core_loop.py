@@ -30,9 +30,7 @@ MAX_TOOLS_PER_STEP = 1 # currently experimenting with 1 to see if we will reach 
 MAX_CLEANING_STEPS = 8
 MAX_SPECIALISATION_STEPS = 3 
 
-def run_agent(task, system, config, client, options, output_dir, context):
-    print("\n========== TASK ==========")
-    print(task)
+def run_agent(system, config, client, options, output_dir, context):
 
     clean_slate_audit = audit(context)
     context["data_audit"]["clean_slate_audit"] = clean_slate_audit
@@ -49,7 +47,7 @@ def run_agent(task, system, config, client, options, output_dir, context):
 
         # ============================= PHASE TRANSITION =========================================
         if current_phase == "cleaning":
-            do_any_remain, limitations = problems_remain(context["data_audit"]["current_audit"])
+            do_any_remain, limitations = problems_remain(context)
 
             # cleaning is done if it is assumed to be done cleaning or if max cleaning steps reached
             if do_any_remain == False or step > MAX_CLEANING_STEPS:
@@ -205,10 +203,11 @@ def run_agent(task, system, config, client, options, output_dir, context):
                 executed_action = proposed_action
 
                 if tool_type == "cleaning":
-                    check_of_decision = check_cleaning_decision(current_audit, after_audit)
+                    check_of_decision = check_cleaning_decision(current_audit, after_audit, result)
                     context["data_audit"]["cleaning_history"].append({
                         "step": step,
                         "action": proposed_action,
+                        "applied_strategy": result["actions"],
                         "modifications": result["modifications"],
                         "previous_row_count": result["previous_row_count"],
                         "new_row_count": result["new_row_count"]
@@ -218,7 +217,7 @@ def run_agent(task, system, config, client, options, output_dir, context):
 
                     variable = ""
 
-                    if reasoning and "|" in reasoning:
+                    if reasoning and "|" in reasoning: # LLM instructured to include |
                         variable = reasoning.split("|", 1)[0].strip()
 
                     check_of_decision = check_specialisation_decision(context, name, variable)
