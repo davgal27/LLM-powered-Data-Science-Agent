@@ -205,150 +205,6 @@ def eda(context):
 # most of the plotting code was repetition between the functions, however for issues like captions merging into the plot
 # and fixing overall neatness, AI was used extensively. 
 
-# How does viewership change during the three weeks before and after a spotlight promotion?
-def plot_spotlight_effect(context):
-    data = context["data"].copy()
-
-    numerical_results = {}
-
-    # 1): Prepare the data================================================
-    data = data[["series_id", "territory", "week_start", "watch_hours", "spotlight_week"]].copy()
-    data["week_start"] = pd.to_datetime(data["week_start"], errors = "coerce") # convert dates 
-    for column in ["watch_hours", "spotlight_week"]: # numerical checks
-        data[column] = pd.to_numeric(data[column], errors = "coerce")
-    # exclude missing and infinite values 
-    data = data.replace([np.inf, -np.inf], np.nan)
-    # data = data.dropna() -> dont do this here because we will later have stricter criteria on what to allow 
-
-    # 2) Calculate what you need to plot the data ================================================
-    relavant_weeks = [-3,-2,-1,0,1,2,3,4,5]
-    # how many spotlight events do we have in total? 
-    spotlight_count = int((data["spotlight_week"] == 1).sum())
-    spotlight_rows = data[data["spotlight_week"] == 1]
-
-    trajectories = [] # holds 7 points for each time there was a spotlight for any series 
-
-    for _, event in spotlight_rows.iterrows():
-        # get the observations for series x territory
-        group_observ = data[
-            (data["series_id"] == event["series_id"]) &
-            (data["territory"] == event["territory"])
-        ]
-        group_observ = group_observ.sort_values("week_start")
-        spotlight_date = event["week_start"]
-
-        # now, we only want to plot valid 7 week windows: 
-        if pd.isna(spotlight_date):
-            continue
-        if spotlight_date.weekday()!= 0:
-            continue
-
-        expected_weeks = [] # what we theoretically should have if the data is perfect
-        for offset in relavant_weeks:
-            expected_date = spotlight_date + pd.DateOffset(weeks=offset)# idea to use offset was mine, exact syntax from chatGPT
-            expected_weeks.append(expected_date)
-
-        window = group_observ[group_observ["week_start"].isin(expected_weeks)].copy() # what we actually have
-
-        # ensure the window has 7 weeks, and there are no duplicate weeks 
-        if len(window) != len(relavant_weeks):
-            continue
-        if window["week_start"].nunique() != len(relavant_weeks):
-            continue
-        # a few checks, mostly caught by chatGPT
-        # check for missing or negative watch hours
-        if window["watch_hours"].isna().any():
-            continue
-        if (window["watch_hours"] < 0).any():
-            continue
-        # ensure spotlight indicators are either 0 or 1
-        if not window["spotlight_week"].isin([0, 1]).all():
-            continue
-        # ensure there is only one spotlight promotion within the window => this was the one I originally thought of.
-        if window["spotlight_week"].sum() != 1:
-            continue
-
-        # our baseline is: what was viewership before anything happened? 
-        baseline = window.iloc[:3]["watch_hours"].mean()
-        # then we see during, and each subsequent week after, how much it shifted from this baseline 
-        # avoid division by zero (chatGPT)
-        if baseline <= 0:
-            continue
-        percentage_change = ((window["watch_hours"] - baseline) / baseline) * 100
-        # store the seven percentage changes for this spotlight event
-        trajectories.append(percentage_change.tolist())
-
-    # ensure we have usable spotlight events
-    if len(trajectories) == 0:
-        raise ValueError("No valid spotlight windows found.")
-    # show the median of all series 
-    median_trajectory = np.median(trajectories, axis=0)
-
-
-    # 3) use the calculations for plotting ================================================
-    fig, ax = plt.subplots(figsize=(10, 7))
-    # plot ech spotlight event 
-    for trajectory in trajectories:
-        ax.plot(
-            relavant_weeks,
-            trajectory,
-            color="#7FBFF3",
-            alpha=0.5,
-            linewidth=1
-        )
-    # plot the median trajectory
-    ax.plot(
-        relavant_weeks,
-        median_trajectory,
-        color="#003F88",
-        linewidth=3,
-        marker="o",
-        label="Median trajectory"
-    )
-    
-    # vertical reference line indicating spotlight week
-    ax.axvline(x=0, color="#E69F00", linestyle="--", label="Spotlight week")
-    # horizontal reference line indicating baseline
-    ax.axhline(y=0, color="grey", linestyle="--", label="Baseline")
-    # configure title and axis labels
-    ax.set_title("Viewership Before and After Spotlight Promotions")
-    ax.set_xlabel("Weeks relative to spotlight promotion")
-    ax.set_ylabel("Percentage change in watch hours from baseline (%)")
-    ax.set_xticks(relavant_weeks)
-    # remove unnecessary borders
-    ax.spines[["top", "right"]].set_visible(False)
-    # add figure caption
-    fig.text(
-        0.5, 0.02,
-        "Individual spotlight trajectories and their median relative "
-        "to the three-week pre-promotion baseline.",
-        ha="center",
-        fontsize=10
-    )
-    ax.grid(axis="x", alpha = 0.15)
-    ax.set_axisbelow(True)
-    ax.legend()
-    # reserve space for the caption
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
-    # save the plot
-    plot_path = os.path.join(context["output_dir"],"results", "spotlight_effect.png")
-    fig.savefig(plot_path, dpi= 150)
-    plt.close(fig)
-
-    # 4) now store numerical results ================================================
-    # number of spotlight events
-    numerical_results["spotlight_total_events"] = spotlight_count
-    numerical_results["spotlight_usable_events"] = len(trajectories)
-    numerical_results["spotlight_excluded_events"] = spotlight_count - len(trajectories)
-
-    # median percentage change for each relative week
-    for week, change in zip(relavant_weeks, median_trajectory):
-        numerical_results[f"spotlight_week_{week}_median_change"] = round(float(change), 2)
-
-    return {
-        "plot_path": plot_path,
-        "numerical_results": numerical_results
-    }
 
 
 # Which genres attract proportionally more viewing hours? 
@@ -575,3 +431,233 @@ def plot_genre_territory(context):
         "plot_path": plot_path,
         "numerical_results": numerical_results
     }
+
+# How does viewership change during the three weeks before and after a spotlight promotion?
+def plot_spotlight_effect(context):
+    data = context["data"].copy()
+
+    numerical_results = {}
+
+    # 1): Prepare the data================================================
+    data = data[["series_id", "territory", "week_start", "watch_hours", "spotlight_week"]].copy()
+    data["week_start"] = pd.to_datetime(data["week_start"], errors = "coerce") # convert dates 
+    for column in ["watch_hours", "spotlight_week"]: # numerical checks
+        data[column] = pd.to_numeric(data[column], errors = "coerce")
+    # exclude missing and infinite values 
+    data = data.replace([np.inf, -np.inf], np.nan)
+    # data = data.dropna() -> dont do this here because we will later have stricter criteria on what to allow 
+
+    # 2) Calculate what you need to plot the data ================================================
+    relavant_weeks = [-3,-2,-1,0,1,2,3,4,5]
+    # how many spotlight events do we have in total? 
+    spotlight_count = int((data["spotlight_week"] == 1).sum())
+    spotlight_rows = data[data["spotlight_week"] == 1]
+
+    trajectories = [] # holds 7 points for each time there was a spotlight for any series 
+
+    for _, event in spotlight_rows.iterrows():
+        # get the observations for series x territory
+        group_observ = data[
+            (data["series_id"] == event["series_id"]) &
+            (data["territory"] == event["territory"])
+        ]
+        group_observ = group_observ.sort_values("week_start")
+        spotlight_date = event["week_start"]
+
+        # now, we only want to plot valid 7 week windows: 
+        if pd.isna(spotlight_date):
+            continue
+        if spotlight_date.weekday()!= 0:
+            continue
+
+        expected_weeks = [] # what we theoretically should have if the data is perfect
+        for offset in relavant_weeks:
+            expected_date = spotlight_date + pd.DateOffset(weeks=offset)# idea to use offset was mine, exact syntax from chatGPT
+            expected_weeks.append(expected_date)
+
+        window = group_observ[group_observ["week_start"].isin(expected_weeks)].copy() # what we actually have
+
+        # ensure the window has 7 weeks, and there are no duplicate weeks 
+        if len(window) != len(relavant_weeks):
+            continue
+        if window["week_start"].nunique() != len(relavant_weeks):
+            continue
+        # a few checks, mostly caught by chatGPT
+        # check for missing or negative watch hours
+        if window["watch_hours"].isna().any():
+            continue
+        if (window["watch_hours"] < 0).any():
+            continue
+        # ensure spotlight indicators are either 0 or 1
+        if not window["spotlight_week"].isin([0, 1]).all():
+            continue
+        # ensure there is only one spotlight promotion within the window => this was the one I originally thought of.
+        if window["spotlight_week"].sum() != 1:
+            continue
+
+        # our baseline is: what was viewership before anything happened? 
+        baseline = window.iloc[:3]["watch_hours"].mean()
+        # then we see during, and each subsequent week after, how much it shifted from this baseline 
+        # avoid division by zero (chatGPT)
+        if baseline <= 0:
+            continue
+        percentage_change = ((window["watch_hours"] - baseline) / baseline) * 100
+        # store the seven percentage changes for this spotlight event
+        trajectories.append(percentage_change.tolist())
+
+    # ensure we have usable spotlight events
+    if len(trajectories) == 0:
+        raise ValueError("No valid spotlight windows found.")
+    # show the median of all series 
+    median_trajectory = np.median(trajectories, axis=0)
+
+
+    # 3) use the calculations for plotting ================================================
+    fig, ax = plt.subplots(figsize=(10, 7))
+    # plot ech spotlight event 
+    for trajectory in trajectories:
+        ax.plot(
+            relavant_weeks,
+            trajectory,
+            color="#7FBFF3",
+            alpha=0.5,
+            linewidth=1
+        )
+    # plot the median trajectory
+    ax.plot(
+        relavant_weeks,
+        median_trajectory,
+        color="#003F88",
+        linewidth=3,
+        marker="o",
+        label="Median trajectory"
+    )
+    
+    # vertical reference line indicating spotlight week
+    ax.axvline(x=0, color="#E69F00", linestyle="--", label="Spotlight week")
+    # horizontal reference line indicating baseline
+    ax.axhline(y=0, color="grey", linestyle="--", label="Baseline")
+    # configure title and axis labels
+    ax.set_title("Viewership Before and After Spotlight Promotions")
+    ax.set_xlabel("Weeks relative to spotlight promotion")
+    ax.set_ylabel("Percentage change in watch hours from baseline (%)")
+    ax.set_xticks(relavant_weeks)
+    # remove unnecessary borders
+    ax.spines[["top", "right"]].set_visible(False)
+    # add figure caption
+    fig.text(
+        0.5, 0.02,
+        "Individual spotlight trajectories and their median relative "
+        "to the three-week pre-promotion baseline.",
+        ha="center",
+        fontsize=10
+    )
+    ax.grid(axis="x", alpha = 0.15)
+    ax.set_axisbelow(True)
+    ax.legend()
+    # reserve space for the caption
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    # save the plot
+    plot_path = os.path.join(context["output_dir"],"results", "spotlight_effect.png")
+    fig.savefig(plot_path, dpi= 150)
+    plt.close(fig)
+
+    # 4) now store numerical results ================================================
+    # number of spotlight events
+    numerical_results["spotlight_total_events"] = spotlight_count
+    numerical_results["spotlight_usable_events"] = len(trajectories)
+    numerical_results["spotlight_excluded_events"] = spotlight_count - len(trajectories)
+
+    # median percentage change for each relative week
+    for week, change in zip(relavant_weeks, median_trajectory):
+        numerical_results[f"spotlight_week_{week}_median_change"] = round(float(change), 2)
+
+    return {
+        "plot_path": plot_path,
+        "numerical_results": numerical_results
+    }
+
+SPECIALISATION_FUNCTIONS = {
+    "plot_genre_hours": plot_genre_hours,
+    "plot_service_engagement": plot_service_engagement,
+    "plot_genre_territory": plot_genre_territory,
+    "plot_spotlight_effect": plot_spotlight_effect
+}
+
+SPECS_SPECS = {
+    "plot_genre_hours": {
+        "type": "function",
+        "function": {
+            "name": "plot_genre_hours",
+            "description": (
+                "Investigate which genres attract proportionally more viewing hours. "
+                "Generate a ranked horizontal bar chart of median watch hours "
+                "per 1,000 active accounts across genres. "
+                "Requires reliable primary_genre, watch_hours and active_accounts."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False
+            }
+        }
+    },
+
+    "plot_service_engagement": {
+        "type": "function",
+        "function": {
+            "name": "plot_service_engagement",
+            "description": (
+                "Investigate which streaming service achieves greater audience "
+                "engagement relative to its subscriber base. "
+                "Generate a grouped bar chart comparing median watch hours "
+                "per 1,000 active accounts across services and territories. "
+                "Requires reliable service, territory, watch_hours and active_accounts."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False
+            }
+        }
+    },
+
+    "plot_genre_territory": {
+        "type": "function",
+        "function": {
+            "name": "plot_genre_territory",
+            "description": (
+                "Investigate how relative genre popularity varies across territories. "
+                "Generate a heatmap showing percentage deviations in median "
+                "normalised watch hours from each territory's median. "
+                "Requires reliable primary_genre, territory, watch_hours "
+                "and active_accounts."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False
+            }
+        }
+    },
+
+    "plot_spotlight_effect": {
+        "type": "function",
+        "function": {
+            "name": "plot_spotlight_effect",
+            "description": (
+                "Investigate how viewership changes during the three weeks before "
+                "and five weeks after a spotlight promotion. "
+                "Generate a spaghetti plot of individual promotional trajectories "
+                "and their median percentage change from the pre-promotion baseline. "
+                "Requires reliable series_id, territory, week_start, watch_hours "
+                "and spotlight_week, with complete and isolated promotional windows."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False
+            }
+        }
+    }
+}
