@@ -60,10 +60,12 @@ SYSTEM = (
     "During cleaning, use the latest audit. "
     "Retain outliers unless removal is justified. "
 
-    "During specialisation, use the EDA statistics and "
-    "remaining cleaning limitations to select visualisations. "
-    "Cite a specific EDA statistic in your reasoning. "
-    "Do not repeat successfully completed visualisations. "
+    "During specialisation, select a visualisation based on "
+    "EDA statistics and unresolved data quality problems. "
+    "Format your reasoning as: "
+    "REASONING: variable_name | justification. "
+    "Identify the statistic that influenced your decision "
+    "and consider relevant data quality limitations. "
 
     "During the summary phase, report cleaning outcomes, "
     "visualisation findings and limitations. "
