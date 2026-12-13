@@ -40,7 +40,9 @@ def eda_numerical(context):
         usable_count = int(usable_values.count()) # pandas excludes na from the count function
         unusable_count = int(usable_values.isna().sum())
 
-        usable_percentage = usable_count / len(data) * 100 # reliability score 
+        usable_percentage = 0
+        if len(data) > 0: # protect against div by 0 
+            usable_percentage = usable_count / len(data) * 100 # reliability score 
 
         # Descriptive statistics 
         eda_statistics[name] = {
@@ -61,6 +63,9 @@ def eda_numerical(context):
 
         # populate the 2 dicts (numerical results + the statistics)
         for stat_name, value in eda_statistics[name].items():
+            if not np.isfinite(value): # defensive check suggestion from chatGPT
+                eda_statistics[name][stat_name] = None 
+                continue
             value = round(float(value), 2) # prevent very long decimal points 
             eda_statistics[name][stat_name] = value
             numerical_results[f"eda_{name}_{stat_name}"] = value
@@ -92,7 +97,9 @@ def eda_categorical(context):
         # now count: 
         usable_count = int(usable_values.count()) # pandas excludes na from the count function
         unusable_count = int(usable_values.isna().sum())
-        usable_percentage = usable_count / len(data) * 100 # reliability score 
+        usable_percentage = 0
+        if len(data) > 0: # protect against div by 0 
+            usable_percentage = usable_count / len(data) * 100 # reliability score 
 
         # Descriptive statistics 
         eda_statistics[name] = {
@@ -174,6 +181,9 @@ def eda_correlations(context):
 
         # populate the 2 dicts (numerical results + the statistics)
         for stat_name, value in eda_statistics[pair_name].items():
+            if not np.isfinite(value): # defensive check 
+                eda_statistics[name][stat_name] = None 
+                continue
             value = round(float(value), 2)
             eda_statistics[pair_name][stat_name] = value
             numerical_results[f"eda_{pair_name}_{stat_name}"] = value
