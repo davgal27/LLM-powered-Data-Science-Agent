@@ -67,6 +67,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     })
     current_phase = "cleaning"
 
+    retained_problems = set()
+    previous_error = None
+
     what_python_gave = {}
     for audit_result in clean_slate_audit.values():
         what_python_gave.update(audit_result["numerical_results"]) # for number verification
@@ -126,6 +129,14 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                     }, separators=(",", ":"))
                 }
             ]
+        elif current_phase == "specialisation":
+            completed_plots = []
+
+            for entry in context["specialisation"]["specialisation_history"]:
+                completed_plots.append(entry["action"]["name"])
+
+            tools = [tool for tool in tools
+                if tool["function"]["name"] not in completed_plots] # prevent the same plot from being plotted 
         else:
             to_give_llm = list(history)
 

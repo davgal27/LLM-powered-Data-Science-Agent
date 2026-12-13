@@ -140,5 +140,67 @@ def check_cleaning_decision(before_audit, after_audit):
         "assessment": assessment
     }
 
-def check_specialisation_decision(before_audit, after_audit):
-    pass
+def check_specialisation_decision(context, name, variable):
+
+    required_columns = {
+        "plot_genre_hours": [
+            "primary_genre", "watch_hours", "active_accounts"
+        ],
+        "plot_service_engagement": [
+            "service", "territory", "watch_hours", "active_accounts"
+        ],
+        "plot_genre_territory": [
+            "primary_genre", "territory", "watch_hours", "active_accounts"
+        ],
+        "plot_spotlight_effect": [
+            "series_id", "territory", "week_start",
+            "watch_hours", "spotlight_week"
+        ]
+    }
+
+    # 1) Is the variable relavant?
+    relevant = variable in required_columns[name]
+
+    # 2) How many rows have unresolved problems?
+    current_audit = context["data_audit"]["current_audit"]
+    affected_rows = set()
+
+    for audit in current_audit.values():
+        for problem, indices in audit["affected_indices"].items():
+
+            # outliers are not necessarily errors
+            if problem.endswith("_outliers"):
+                continue
+
+            if (
+                problem.startswith(f"{variable}_")
+                or problem == f"inconsistent_{variable}"
+                or problem == f"series_id_{variable}_inconsistencies"
+            ):
+                affected_rows.update(indices)
+
+    affected_percentage = (
+        len(affected_rows) / len(context["data"]) * 100
+    )
+
+    poor_quality = affected_percentage >= 10
+
+    # 3) Assess the decision
+    if relevant and not poor_quality:
+        assessment = "That LLM Decision was good!"
+    elif relevant and poor_quality:
+        assessment = ("That LLM Decision was questionable, it selected "
+            "a relevant variable with substantial data quality issues")
+    elif not relevant and not poor_quality:
+        assessment = ("That LLM Decision was bad, it used an irrelevant variable")
+    else:
+        assessment = ("That LLM Decision was terrible, it used an irrelevant "
+            "variable with substantial data quality issues!")
+
+    return {
+        "variable": variable,
+        "relevant": relevant,
+        "affected_percentage": round(affected_percentage, 2),
+        "poor_quality": poor_quality,
+        "assessment": assessment
+    }
