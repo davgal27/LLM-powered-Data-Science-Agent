@@ -44,7 +44,7 @@ def setup_response(config, client, messages, options, tools):
 
     return reply
 
-def get_reply(config, client, messages, options, tools, output_dir, step):
+def get_reply(config, client, to_give_llm, options, tools, output_dir, step):
     try: 
         reply = setup_response(config, client, to_give_llm, options, tools)
 
@@ -58,6 +58,64 @@ def get_reply(config, client, messages, options, tools, output_dir, step):
 
     # successfull model response    
     gen_llm_trace(output_dir, "model_call", step, model_id=reply.model, messages=to_give_llm, response=reply.message)
+
+def cleaning_messages(system, context, previous_error):
+    return [
+        {"role": "system", "content": system + "\n" + TOOL_PROMPT},
+        {"role": "user", "content": CLEANING_PHASE_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps({
+                "phase": "cleaning",
+                "previous_error": previous_error,
+                "schema": compact_schema(context["schema"]),
+                "current_row_count": len(context["data"]),
+                "current_audit": compact_audit(
+                    context["data_audit"]["current_audit"]
+                ),
+                "previous_actions": [
+                    {
+                        "tool": entry["action"]["name"],
+                        "modifications": entry["modifications"]
+                    }
+                    for entry in context["data_audit"]["cleaning_history"][-1:]
+                ]
+            }, separators=(",", ":"))
+        }
+    ]
+
+def specialisation_messages(system, context, previous_error, completed_plots):
+    return [
+        {"role": "system", "content": system + "\n" + TOOL_PROMPT},
+        {"role": "user", "content": SPECIALISATION_PHASE_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps({
+                "phase": "specialisation",
+                "eda_statistics": context["specialisation"]["eda_statistics"],
+                "limitations": context["data_audit"]["limitations"],
+                "completed_plots": completed_plots,
+                "previous_error": previous_error
+            }, separators=(",", ":"))
+        }
+    ]
+
+def summary_messages(system, context):
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": SUMMARY_PHASE_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps({
+                "phase": "summary",
+                "before_row_count": context["original_row_count"],
+                "after_row_count": len(context["data"]),
+                "cleaning_history": context["data_audit"]["cleaning_history"],
+                "specialisation_history": context["specialisation"]["specialisation_history"],
+                "limitations": context["data_audit"]["limitations"]
+            }, separators=(",", ":"))
+        }
+    ]
 
 # setup instructions 
 SYSTEM = (
@@ -130,61 +188,3 @@ SPECIALISATION_PHASE_OVER = (
     "Provide your final summary using the available evidence, "
     "including findings and limitations."
 )
-
-def cleaning_messages(system, context, previous_error):
-    return [
-        {"role": "system", "content": system + "\n" + TOOL_PROMPT},
-        {"role": "user", "content": CLEANING_PHASE_PROMPT},
-        {
-            "role": "user",
-            "content": json.dumps({
-                "phase": "cleaning",
-                "previous_error": previous_error,
-                "schema": compact_schema(context["schema"]),
-                "current_row_count": len(context["data"]),
-                "current_audit": compact_audit(
-                    context["data_audit"]["current_audit"]
-                ),
-                "previous_actions": [
-                    {
-                        "tool": entry["action"]["name"],
-                        "modifications": entry["modifications"]
-                    }
-                    for entry in context["data_audit"]["cleaning_history"][-1:]
-                ]
-            }, separators=(",", ":"))
-        }
-    ]
-
-def specialisation_messages(system, context, previous_error, completed_plots):
-    return [
-        {"role": "system", "content": system + "\n" + TOOL_PROMPT},
-        {"role": "user", "content": SPECIALISATION_PHASE_PROMPT},
-        {
-            "role": "user",
-            "content": json.dumps({
-                "phase": "specialisation",
-                "eda_statistics": context["specialisation"]["eda_statistics"],
-                "limitations": context["data_audit"]["limitations"],
-                "completed_plots": completed_plots,
-                "previous_error": previous_error
-            }, separators=(",", ":"))
-        }
-    ]
-
-def summary_messages(system, context):
-    return [
-        {"role": "system", "content": system},
-        {"role": "user", "content": SUMMARY_PHASE_PROMPT},
-        {
-            "role": "user",
-            "content": json.dumps({
-                "phase": "summary",
-                "before_row_count": context["original_row_count"],
-                "after_row_count": len(context["data"]),
-                "cleaning_history": context["data_audit"]["cleaning_history"],
-                "specialisation_history": context["specialisation"]["specialisation_history"],
-                "limitations": context["data_audit"]["limitations"]
-            }, separators=(",", ":"))
-        }
-    ]
