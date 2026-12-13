@@ -37,15 +37,45 @@ def get_tool_type(name):
 
     return None
 
-def get_all_tools(allowed):
+def get_allowed_tools(allowed, context, previous_error):
     tools = []
 
     for tool_type in TOOL_SPECS:
-        if tool_type in allowed: # dont allow testing functions in production
-
+        if tool_type in allowed:
             for name in TOOL_SPECS[tool_type]:
                 spec = TOOL_SPECS[tool_type][name]
                 tools.append(spec)
+
+    if "cleaning" in allowed:
+        # Only expose tools that address detected problems
+        current_audit = compact_audit(
+            context["data_audit"]["current_audit"]
+        )
+
+        tools = [
+            tool for tool in tools
+            if tool["function"]["name"].replace("clean_", "audit_", 1)
+            in current_audit
+        ]
+
+        # Temporarily exclude a failed tool if alternatives exist
+        if isinstance(previous_error, dict) and len(tools) > 1:
+            tools = [
+                tool for tool in tools
+                if tool["function"]["name"] != previous_error["tool"]
+            ]
+
+    elif "specialisation" in allowed:
+        completed_plots = []
+
+        for entry in context["specialisation"]["specialisation_history"]:
+            completed_plots.append(entry["action"]["name"])
+
+        # Prevent repeated visualisations
+        tools = [
+            tool for tool in tools
+            if tool["function"]["name"] not in completed_plots
+        ]
 
     return tools
 

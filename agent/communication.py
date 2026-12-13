@@ -1,6 +1,9 @@
 import ollama
 import json
+import httpx
 from tools.cleaning_functions import compact_audit, compact_schema
+from agent.output_manager import gen_llm_trace
+import core_loop
 
 # Setup client 
 def setup_client(config):
@@ -20,6 +23,7 @@ def setup_response(config, client, messages, options, tools):
         tools=tools
     )
 
+    # for debugging purposes (gen by chatGPT)
     print("\n===== LLM PERFORMANCE =====")
     print("Total:", reply.total_duration / 1e9, "s")
     print("Loading:", reply.load_duration / 1e9, "s")
@@ -39,6 +43,21 @@ def setup_response(config, client, messages, options, tools):
     print("===========================\n")
 
     return reply
+
+def get_reply(config, client, messages, options, tools, output_dir, step):
+    try: 
+        reply = setup_response(config, client, to_give_llm, options, tools)
+
+    except (ConnectionError, ollama.ResponseError) as err:
+        gen_llm_trace(output_dir, "model_error", step,model_id=config["model"], messages=to_give_llm, error=str(err))
+        raise 
+
+    except httpx.TimeoutException as err: # request timeout
+        gen_llm_trace(output_dir, "request_timeout", step,model_id=config["model"], messages=to_give_llm, error=str(err))
+        raise # dont convert this into a timeout error to distinguish between the req and wallclock timeouts
+
+    # successfull model response    
+    gen_llm_trace(output_dir, "model_call", step, model_id=reply.model, messages=to_give_llm, response=reply.message)
 
 # setup instructions 
 SYSTEM = (
@@ -111,8 +130,6 @@ SPECIALISATION_PHASE_OVER = (
     "Provide your final summary using the available evidence, "
     "including findings and limitations."
 )
-
-
 
 def cleaning_messages(system, context, previous_error):
     return [
