@@ -5,6 +5,13 @@ import os
 from itertools import combinations
 import seaborn
 
+def specialisation_complete(context):
+    completed_plots = set() # prevent 2 of the same plot counting as 2 separate plots by using a set 
+
+    for entry in context["specialisation"]["specialisation_history"]:
+        completed_plots.add(entry["action"]["name"])
+    return len(completed_plots) >= 2
+
 def eda_numerical(context):
     data = context["data"]
     schema = context["schema"]

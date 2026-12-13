@@ -65,6 +65,10 @@ def main():
                 "clean_slate_audit": {}, # audit of the original dataset
                 "current_audit": {}, # most recent audt
                 "cleaning_history": [], 
+            },
+            "specialisation": {
+                "eda_statistics" :{},
+                "specialisation_history" : []
             }
         }
 
