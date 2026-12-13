@@ -217,6 +217,36 @@ def eda(context):
         "numerical_results": numerical_results
     }
 
+def compact_eda(statistics):
+    numerical = {}
+    categorical = {}
+    correlations = {}
+
+    for name, stats in statistics["numerical"].items():
+        numerical[name] = {
+            "usable_percentage": stats["usable_percentage"],
+            "mean": stats["mean"],
+            "median": stats["median"],
+            "skewness": stats["skewness"]
+        }
+
+    for name, stats in statistics["categorical"].items():
+        categorical[name] = {
+            "usable_percentage": stats["usable_percentage"],
+            "unique_count": stats["unique_count"],
+            "frequencies": stats["frequencies"]
+        }
+
+    for name, stats in statistics["correlations"].items():
+        if "watch_hours" in name.split("_vs_"):
+            correlations[name] = stats
+
+    return {
+        "numerical": numerical,
+        "categorical": categorical,
+        "correlations": correlations
+    }
+
 # note: something I found very useful for the plotting code, was having chatGPT generate an example
 # of what I wanted to plot, and then having the plot infront of me as refernce whilst implementing
 # most of the plotting code was repetition between the functions, however for issues like captions merging into the plot

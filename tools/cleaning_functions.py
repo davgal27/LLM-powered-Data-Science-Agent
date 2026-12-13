@@ -1055,9 +1055,10 @@ def clean_consistency(context, cleaning_plan):
         # Only allow strategy selection when it is called for 
         if problem_key in ["inconsistent_completion","record_id_inconsistencies"]:
             if "strategy" not in instruction:
+                print(f"[WARNING]: LLM did not provide a required strategy for {problem_key}")
                 raise ValueError(f"A strategy is required for {problem_key}")
         elif "strategy" in instruction:
-            raise ValueError(f"{problem_key} has a predetermined strategy")
+            print(f"[WARNING]: LLM provided an unnecessary strategy for {problem_key}. Using predetermined strategy instead.")
 
         if problem_key in actions:
             raise ValueError("Problem already addressed")
@@ -1502,9 +1503,9 @@ CLEANING_SPECS = {
                                 "strategy": {
                                     "type": "string",
                                     "description": (
-                                        "Required only for inconsistent_completion "
-                                        "and record_id_inconsistencies. "
-                                        "Omit for all other problems."
+                                        "ONLY provide for inconsistent_completion and "
+                                        "record_id_inconsistencies. "
+                                        "DO NOT provide for any other problem."
                                     ),
                                     "enum": ["remove", "retain"]
                                 }

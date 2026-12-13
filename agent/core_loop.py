@@ -4,7 +4,7 @@ import ollama
 import httpx
 from agent.verification import check_cleaning_decision, numerical_verification, check_specialisation_decision
 from tools.specialisation_functions import specialisation_complete, eda
-from agent.communication import setup_response, CLEANING_PHASE_OVER,SPECIALISATION_PHASE_OVER, cleaning_messages, specialisation_messages, summary_messages, get_reply
+from agent.communication import setup_response, cleaning_messages, specialisation_messages, summary_messages, get_reply
 from agent.tool_manager import get_allowed_tools, dispatch_tool, get_tool_type, TOOLS, tool_call_is_text
 from agent.output_manager import log, gen_decision_log, gen_llm_trace
 from tools.cleaning_functions import audit, problems_remain, compact_audit, compact_schema
@@ -214,14 +214,10 @@ def run_agent(system, config, client, options, output_dir, context):
                     })
 
                 elif tool_type == "specialisation":
-
                     variable = ""
-
                     if reasoning and "|" in reasoning: # LLM instructured to include |
                         variable = reasoning.split("|", 1)[0].strip()
-
                     check_of_decision = check_specialisation_decision(context, name, variable)
-
                     context["specialisation"]["specialisation_history"].append({
                         "step": step,
                         "action": proposed_action,

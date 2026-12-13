@@ -3,6 +3,7 @@ import json
 import httpx
 from tools.cleaning_functions import compact_audit, compact_schema, pending_audit
 from agent.output_manager import gen_llm_trace
+from tools.specialisation_functions import compact_eda
 
 # Setup client 
 def setup_client(config):
@@ -60,6 +61,7 @@ def get_reply(config, client, to_give_llm, options, tools, output_dir, step):
 
     return reply
 
+# format of how to structure the messages provided by chatGPT, then I filled them in accordingly
 def cleaning_messages(system, context, previous_error):
     return [
         {"role": "system", "content": system + "\n" + TOOL_PROMPT},
@@ -91,7 +93,7 @@ def specialisation_messages(system, context, previous_error, completed_plots):
             "role": "user",
             "content": json.dumps({
                 "phase": "specialisation",
-                "eda_statistics": context["specialisation"]["eda_statistics"],
+                "eda_statistics": compact_eda(context["specialisation"]["eda_statistics"]),
                 "limitations": context["data_audit"]["limitations"],
                 "completed_plots": completed_plots,
                 "previous_error": previous_error
@@ -153,41 +155,28 @@ CLEANING_PHASE_PROMPT = (
 )
 
 SPECIALISATION_PHASE_PROMPT = (
-    "Investigate streaming series performance using "
-    "informative and distinct visualisations. "
-    "Select a visualisation based on the EDA statistics. "
-    "Consider unresolved data quality problems when choosing what to visualise "
+    "Select an informative visualisation using the EDA statistics. "
+    "Consider data quality limitations. "
     "Do not repeat completed visualisations. "
-    "Format reasoning as REASONING: variable_name | justification. "
-    "Identify the numerical evidence influencing your choice "
-    "and consider an alternative visualisation."
+    "You MUST use the exact format: "
+    "REASONING: variable_name | justification. "
+    "Replace variable_name with an actual column name. "
+    "DO NOT omit the pipe character."
+    "Then call EXACTLY ONE available tool"
 )
 
 SUMMARY_PHASE_PROMPT = (
-    "Write a short, readable summary using the supplied evidence. "
-    "Use four sections: Data Overview, Cleaning, "
-    "Findings and Limitations. "
-    "Distinguish findings from limitations. "
-    "Accurately describe executed cleaning actions, "
-    "including retained and removed observations. "
-    "Interpret the generated visualisations. "
-    "Support findings using computed numerical results. "
-    "Do not interpret associations as causation. "
-    "Do not claim statistical significance without testing. "
+    "Provide a short, readable summary of the data and cleaning actions. "
+    "You MUST interpret the results of each generated visualisation. "
+    "Explain meaningful patterns, comparisons and their implications. "
+    "Support each finding with computed numerical evidence. "
+    "DO NOT merely list statistics. "
+    "Clearly distinguish limitations from findings. "
+    "Distinguish retained from removed observations. "
     "Acknowledge the synthetic nature of the dataset. "
-    "End with NUMERICAL_RESULTS: followed by a flat JSON "
-    "dictionary of exact numerical keys and values from Python. "
-    "Do not rename keys or use nested dictionaries."
-)
-
-CLEANING_PHASE_OVER = (
-    "The cleaning phase has ended. "
-    "Select an informative visualisation using the EDA "
-    "and remaining cleaning limitations."
-)
-
-SPECIALISATION_PHASE_OVER = (
-    "The specialisation phase has ended. "
-    "Provide your final summary using the available evidence, "
-    "including findings and limitations."
+    "Avoid unsupported claims of causation or statistical significance. "
+    "You MUST end with NUMERICAL_RESULTS: followed by a flat JSON "
+    "dictionary of EXACTLY 5 numerical results discussed in the summary. "
+    "Use the EXACT supplied keys and values. "
+    "DO NOT invent values, nest dictionaries or write after the JSON."
 )

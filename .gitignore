@@ -3,3 +3,4 @@ data/README_student.md
 __pycache__
 output/
 tests/
+output_test/
