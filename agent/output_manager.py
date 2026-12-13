@@ -149,7 +149,12 @@ def gen_run_info(input_path, config, options, output_dir, max_steps):
             "ollama": version("ollama"),
             "httpx": version("httpx"),
             "pandas": version("pandas"),
-            "jsonschema": version("jsonschema")
+            "jsonschema": version("jsonschema"),
+            "numpy": version("numpy"),
+            "matplotlib": version("matplotlib"),
+            "seaborn": version("seaborn"),
+            "scipy": version("scipy"),
+            "scikit-learn": version("scikit-learn")
         },
 
         "specialization": "visualisation",
@@ -163,3 +168,8 @@ def gen_run_info(input_path, config, options, output_dir, max_steps):
     }
     
     log(os.path.join(output_dir, "run_info.json"), run_info)
+
+# =============== specialisation_results.json =================
+def gen_specialisation_results(context):
+    log(os.path.join(context["output_dir"],"results","specialisation_results.json"),
+        context["specialisation"])
