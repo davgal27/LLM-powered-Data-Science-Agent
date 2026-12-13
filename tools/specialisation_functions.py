@@ -246,7 +246,7 @@ def plot_genre_hours(context):
     # I use the median because from eda notebook I found normalised hours to be positively skewed
     genre_hours = data.groupby("primary_genre")["normalised_hours"].median()
 
-    if len(genre_hours > 2): # check from chatGPT
+    if len(genre_hours) < 2: # check from chatGPT
         raise ValueError("not enough genres for comparison")
 
     # 3) use the calculations for plotting ================================================

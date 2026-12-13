@@ -3,9 +3,9 @@ import os
 import ollama
 import httpx
 from agent.verification import check_cleaning_decision, numerical_verification, check_specialisation_decision
-from tools.specialisation_functions import specialisation_complete
-from agent.communication import setup_response, CLEANING_PHASE_OVER, SPECIALISATION_PHASE_OVER
-from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS
+from tools.specialisation_functions import specialisation_complete, eda
+from agent.communication import (setup_response, CLEANING_PHASE_OVER,SPECIALISATION_PHASE_OVER, cleaning_messages, specialisation_messages, summary_messages)
+from agent.tool_manager import get_all_tools, dispatch_tool, get_tool_type, TOOLS, tool_call_is_text
 from agent.output_manager import log, gen_decision_log, gen_llm_trace
 from tools.cleaning_functions import audit, problems_remain, compact_audit, compact_schema
 # agent loop adapted from step 7 of the provided notebook
@@ -25,26 +25,12 @@ return "Step budget exhausted"
 '''
 
 MAX_STEPS = 12 # 8 cleaningm 3 specialization, 1 summary
+# having multiple tools per step may introduce some issues with stale decisions
 MAX_TOOLS_PER_STEP = 1 # currently experimenting with 1 to see if we will reach the req limit
 MAX_CLEANING_STEPS = 8
 MAX_SPECIALISATION_STEPS = 3 
-# having multiple tools per step may introduce some issues with stale decisions
-def tool_call_is_text(answer):
-    # checking if the tool calls list was updated was an initial idea,
-    # however that is also the case for the final answer; so that isnt a valid check
-    # both ideas of the subsequent checks come from the notebook regex line. 
-    # check 1: is tool_call written explicitly
-    if "<tool_call>" in answer: 
-        return True
-    # check 2: is there a "name:" followed by name of the function written?
-    for tool_type in TOOLS:
-        for name in TOOLS[tool_type]:
-            if f'"name": "{name}"' in answer:
-                return True
 
-    return False # checks pass; it looks like a tool call because it is one 
-
-def run_agent(task, system, config, client, options, output_dir, context , history = None):
+def run_agent(task, system, config, client, options, output_dir, context, history=None):
     # history = [user_request]
     if history:
         history = list(history)
@@ -67,8 +53,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     })
     current_phase = "cleaning"
 
-    retained_problems = set()
-    previous_error = None
+    previous_error = None # what did the llm try but have rejected? 
 
     what_python_gave = {}
     for audit_result in clean_slate_audit.values():
@@ -76,7 +61,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
     #for step in range(MAX_STEPS):
     for step in range(1, MAX_STEPS +1):
 
-        # do we need to change fase ?
+        # do we need to change phase ?
         if current_phase == "cleaning":
             do_any_remain, limitations = problems_remain(context["data_audit"]["current_audit"])
 
@@ -84,6 +69,12 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             if do_any_remain == False or step > MAX_CLEANING_STEPS:
                 current_phase = "specialisation"
                 context["data_audit"]["limitations"] = limitations
+
+                # now in specialisation, so we take what the eda gives 
+                eda_result = eda(context)
+                context["specialisation"]["eda_statistics"] = eda_result["eda_statistics"]
+                what_python_gave.update(eda_result["numerical_results"])
+                previous_error = None
 
                 history.append({
                     "role": "user",
@@ -97,38 +88,33 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                     "role": "user",
                     "content": f"{SPECIALISATION_PHASE_OVER}{json.dumps(limitations)}"
                 })
+
         # expose only necessary tools 
         if current_phase == "cleaning":
             allowed = ["cleaning"]
-
         elif current_phase == "specialisation":
             allowed = ["specialisation"]
         elif current_phase == "summary":
             allowed = []
+
         tools = get_all_tools(allowed)
 
         if current_phase == "cleaning":
-            to_give_llm = [
-                {"role": "system", "content": system},
-                {"role": "user", "content": task},
-                {
-                    "role": "user",
-                    "content": json.dumps({
-                        "schema": compact_schema(context["schema"]),
-                        "current_row_count": len(context["data"]),
-                        "current_audit": compact_audit(
-                            context["data_audit"]["current_audit"]
-                        ),
-                        "previous_actions": [
-                            {
-                                "tool": entry["action"]["name"],
-                                "modifications": entry["modifications"]
-                            }
-                            for entry in context["data_audit"]["cleaning_history"][-1:]
-                        ]
-                    }, separators=(",", ":"))
-                }
+            # is the tool were trying to get one which can solve our detected problems? 
+            tools = [
+                tool for tool in tools
+                if tool["function"]["name"].replace("clean_", "audit_", 1)
+                in compact_audit(context["data_audit"]["current_audit"])
             ]
+
+            # is the tool were trying to get the one which just failed? 
+            if isinstance(previous_error, dict) and len(tools) > 1:
+                tools = [tool for tool in tools
+                    if tool["function"]["name"] != previous_error["tool"]
+                ]
+
+            to_give_llm = cleaning_messages(system, context, previous_error)
+
         elif current_phase == "specialisation":
             completed_plots = []
 
@@ -137,8 +123,14 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
             tools = [tool for tool in tools
                 if tool["function"]["name"] not in completed_plots] # prevent the same plot from being plotted 
-        else:
-            to_give_llm = list(history)
+            to_give_llm = specialisation_messages(system, context, previous_error, completed_plots)
+
+        elif current_phase == "summary":
+
+            what_python_gave["before_row_count"] = context["original_row_count"]
+            what_python_gave["after_row_count"] = len(context["data"])
+
+            to_give_llm = summary_messages(system, context)
 
         #reply = model(history, tools) -> make one LLM request
         try: 
@@ -174,7 +166,7 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             # numerical assertion checking during the final answer
             final_answer = numerical_verification(final_answer, what_python_gave)
             # return reply.text
-            return final_answer, history
+            return final_answer
 
         # if not reply.requests_tool:
         if not reply.message.tool_calls:
@@ -185,8 +177,9 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             history.append({
                 "role": "user",
                 "content": ("A tool call is required in this phase. "
-                    "Choose ONE available tool based on the audit.")
+                    "Choose ONLY ONE available tool based on the audit.")
             })
+            previous_error = "No tool was called. Select exactly one available tool."
 
             continue
 
@@ -205,12 +198,29 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
 
             # result = run_allowed_tool(request)
             if index >= MAX_TOOLS_PER_STEP:
-                result = {"error": f"Only {MAX_TOOLS_PER_STEP} permitted per step! "
-                          " redo this request using the updated evidence"}
+                result = {"error": f"Only {MAX_TOOLS_PER_STEP} permitted per step! redo this request using the updated evidence"}
                 is_error = True
+
+            elif name not in [tool["function"]["name"] for tool in tools]: # suggestion for this from chatGPT
+                result = {"error": "Tool is not currently available."}
+                is_error = True
+
             else:
                 result, is_error = dispatch_tool(tool_type, name, args, allowed, context)
-            
+
+            # start storing feedback for the next request 
+            if index == 0:
+                if is_error:
+                    previous_error = {
+                        "tool": name,
+                        "arguments": args,
+                        "error": result
+                    }
+                elif len(reply.message.tool_calls) > 1:
+                    previous_error = "Only one tool call is permitted per response."
+                else:
+                    previous_error = None # clear feedback, it was successfull 
+
             # now we ran the tool, what changes did it make? run an audit to find out!
             if not is_error and tool_type == "cleaning":
                 after_audit = audit(context)
@@ -227,6 +237,12 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
             }
             gen_llm_trace(output_dir, "tool_call", step, model_id = reply.model, proposed_action = proposed_action,
                 tool_error = result if is_error else None)
+            
+            # LLM will be asked to give REASONING: <justification>, so we isolate that from the message content
+            reasoning = None
+            if reply.message.content:
+                if "REASONING:" in reply.message.content:
+                    reasoning = reply.message.content.split("REASONING:", 1)[1].strip()
 
             if is_error:
                 print("[ERROR]: ", json.dumps(result, ensure_ascii=False))
@@ -249,14 +265,25 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                         "previous_row_count": result["previous_row_count"],
                         "new_row_count": result["new_row_count"]
                     })
-                else:
-                    check_of_decision = None # none for specialsation 
 
-            # LLM will be asked to give REASONING: <justification>, so we isolate that from the message content
-            reasoning = None
-            if reply.message.content:
-                if "REASONING:" in reply.message.content:
-                    reasoning = reply.message.content.split("REASONING:", 1)[1].strip()
+                elif tool_type == "specialisation":
+
+                    variable = ""
+
+                    if reasoning and "|" in reasoning:
+                        variable = reasoning.split("|", 1)[0].strip()
+
+                    check_of_decision = check_specialisation_decision(context, name, variable)
+
+                    context["specialisation"]["specialisation_history"].append({
+                        "step": step,
+                        "action": proposed_action,
+                        "plot_path": result["plot_path"],
+                        "numerical_results": result["numerical_results"],
+                        "reasoning": reasoning,
+                        "check_of_decision": check_of_decision
+                    })
+
 
             gen_decision_log(output_dir, step, to_give_llm, proposed_action, executed_action, result, reasoning,
                 is_error, check_of_decision)
@@ -268,4 +295,4 @@ def run_agent(task, system, config, client, options, output_dir, context , histo
                 "content": json.dumps(result, ensure_ascii = False)
             })
     #return "Step budget exhausted"
-    return "Stopped: reached the maximum number of rounds.", history
+    return "Stopped: reached the maximum number of rounds."

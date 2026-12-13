@@ -621,7 +621,7 @@ def get_affected_indices(context, audit_name, problem_key):
     affected_indices = current_audit[audit_name]["affected_indices"]
 
     if problem_key not in affected_indices:
-        raise ValueError("Problem not identified by the audit")
+        raise ValueError(f"{problem_key} not identified by the audit")
 
     return affected_indices[problem_key]
 

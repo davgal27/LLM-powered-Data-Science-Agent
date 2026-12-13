@@ -9,7 +9,7 @@ import pandas as pd
 from agent.interface import parse_cli_args, is_missing, check_schema
 from agent.communication import setup_client, SYSTEM, TASK
 from agent.core_loop import run_agent, MAX_STEPS
-from agent.output_manager import initialise_output,gen_run_info, gen_cleaned_data, gen_data_audit, gen_summary, gen_llm_trace
+from agent.output_manager import initialise_output,gen_run_info, gen_cleaned_data, gen_data_audit, gen_summary, gen_llm_trace, gen_specialisation_results
 
 # Wall-clock timeout adapted from:
 # https://alexandra-zaharia.github.io/posts/function-timeout-in-python-signal/
@@ -90,9 +90,7 @@ def main():
     try:
         signal.alarm(max_timeout)
         client = setup_client(model_config)
-        final_answer, history = run_agent(
-            TASK, SYSTEM, model_config, client, options, output_dir, context
-        )
+        final_answer = run_agent(TASK, SYSTEM, model_config, client, options, output_dir, context)
         signal.alarm(0) # cancel the countdown alarm
 
     # raised from coreloop
@@ -118,13 +116,7 @@ def main():
     except Exception as err: # idea from chatGPT to handle unexpected exceptions
         signal.alarm(0)
         final_answer = f"Stopped: unexpected error. ({err})"
-        gen_llm_trace(
-            output_dir,
-            "unexpected_error",
-            step=None,
-            model_id=model_config["model"],
-            error=str(err)
-        )
+        gen_llm_trace(output_dir,"unexpected_error",step=None, model_id=model_config["model"], error=str(err))
     # Final message
     print("\n========== FINAL RESPONSE: ==============")
     print(final_answer)
@@ -132,6 +124,7 @@ def main():
     # generate outputs 
     gen_cleaned_data(context)
     gen_data_audit(context)
+    gen_specialisation_results(context)
     gen_summary(context, final_answer)
 
     print("\n========== OUTPUTS ==========")

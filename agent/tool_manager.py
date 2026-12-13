@@ -1,5 +1,5 @@
 from tools.testing_functions import TESTING_FUNCTIONS, TESTING_SPECS
-from tools.cleaning_functions import CLEANING_FUNCTIONS, CLEANING_SPECS
+from tools.cleaning_functions import CLEANING_FUNCTIONS, CLEANING_SPECS, compact_audit
 from tools.specialisation_functions import SPECIALISATION_FUNCTIONS, SPECS_SPECS
 import jsonschema
 # Main registry
@@ -16,6 +16,18 @@ TOOL_SPECS = {
     "specialisation": SPECS_SPECS
 }
 
+def tool_call_is_text(answer):
+    # both ideas of the subsequent checks come from the notebook regex line. 
+    # check 1: is tool_call written explicitly
+    if "<tool_call>" in answer: 
+        return True
+    # check 2: is there a "name:" followed by name of the function written?
+    for tool_type in TOOLS:
+        for name in TOOLS[tool_type]:
+            if f'"name": "{name}"' in answer:
+                return True
+
+    return False # checks pass; it looks like a tool call because it is one 
 
 def get_tool_type(name):
 
@@ -58,7 +70,7 @@ def dispatch_tool(tool_type, name, args, allowed, context):
     
     if name not in TOOLS[tool_type]:
         return {"error": f"unknown name of tool: {name}"}, True
-    
+
     if tool_type not in allowed:
         return{"error": f"{tool_type} functions not allowed. adjust allowed tool list in config!"}, True
     
@@ -77,7 +89,7 @@ def dispatch_tool(tool_type, name, args, allowed, context):
         except TimeoutError:
             raise
 
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, KeyError, TypeError) as error:
             return {"error": str(error)}, True
         
     else:
