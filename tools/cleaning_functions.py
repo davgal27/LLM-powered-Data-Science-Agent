@@ -1049,6 +1049,7 @@ def clean_consistency(context, cleaning_plan):
     actions = {}
     modifications = {}
     numerical_results = {}
+    warnings = []
 
     for instruction in cleaning_plan:
         problem_key = instruction["problem"]
@@ -1058,7 +1059,9 @@ def clean_consistency(context, cleaning_plan):
                 print(f"[WARNING]: LLM did not provide a required strategy for {problem_key}")
                 raise ValueError(f"A strategy is required for {problem_key}")
         elif "strategy" in instruction:
-            print(f"[WARNING]: LLM provided an unnecessary strategy for {problem_key}. Using predetermined strategy instead.")
+            warning = f"[WARNING]: LLM provided an unnecessary strategy for {problem_key}. Using predetermined strategy instead."
+            warnings.append(warning)
+            print(f"[WARNING]: {warning}")
 
         if problem_key in actions:
             raise ValueError("Problem already addressed")
@@ -1265,7 +1268,8 @@ def clean_consistency(context, cleaning_plan):
         "modifications": modifications,
         "previous_row_count": previous_row_count,
         "new_row_count": len(context["data"]),
-        "numerical_results": numerical_results
+        "numerical_results": numerical_results,
+        "warnings": warnings
     }
 
 
