@@ -23,25 +23,6 @@ def setup_response(config, client, messages, options, tools):
         tools=tools
     )
 
-    # for debugging purposes (gen by chatGPT)
-    print("\n===== LLM PERFORMANCE =====")
-    print("Total:", reply.total_duration / 1e9, "s")
-    print("Loading:", reply.load_duration / 1e9, "s")
-    print("Prompt processing:", reply.prompt_eval_duration / 1e9, "s")
-    print("Generation:", reply.eval_duration / 1e9, "s")
-    print("Input tokens:", reply.prompt_eval_count)
-    print("Output tokens:", reply.eval_count)
-
-    if reply.prompt_eval_duration:
-        print("Prompt tokens/s:",
-            reply.prompt_eval_count / (reply.prompt_eval_duration / 1e9))
-
-    if reply.eval_duration:
-        print("Generation tokens/s:",
-            reply.eval_count / (reply.eval_duration / 1e9))
-
-    print("===========================\n")
-
     return reply
 
 def get_reply(config, client, to_give_llm, options, tools, output_dir, step):
