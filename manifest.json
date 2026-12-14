@@ -1,0 +1,17 @@
+{
+    "specialisation": "Visualisation and Exploratory Analysis",
+    "llm_provider": "ollama",
+    "llm_access_method": "Local Ollama HTTP API",
+    "reference_model": "qwen3:4b-instruct-2507-q4_K_M",
+    "configuration_file": "config.json",
+    "entry_point": "run_agent.py",
+    "environment": {
+        "os": "Ubuntu 24.04 LTS",
+        "python": "3.13",
+        "conda_environment": "cps3235",
+        "environment_file": "cps3235.yml",
+        "additional_dependencies": [
+            "ollama==0.6.5"
+        ]
+    }
+}
