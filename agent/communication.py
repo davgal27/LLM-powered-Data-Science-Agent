@@ -111,14 +111,30 @@ def summary_messages(system, context):
                 "phase": "summary",
                 "before_row_count": context["original_row_count"],
                 "after_row_count": len(context["data"]),
-                "cleaning_history": context["data_audit"]["cleaning_history"],
-                "specialisation_history": context["specialisation"]["specialisation_history"],
+                "cleaning_history": [
+                    {
+                        "tool": entry["action"]["name"],
+                        "applied_strategies": entry["applied_strategies"],
+                        "numerical_results": entry["numerical_results"]
+                    }
+                    for entry in context["data_audit"]["cleaning_history"]
+                ],
+                "specialisation_history": [
+                    {
+                        "tool": entry["action"]["name"],
+                        "numerical_results": entry["numerical_results"]
+                    }
+                    for entry in context["specialisation"]["specialisation_history"]
+                ],
                 "limitations": context["data_audit"]["limitations"]
             }, separators=(",", ":"))
         }
     ]
 
-# setup instructions 
+# setup instructions : prompts where developed in a back and forth manner during testing,
+# where I would run, see possible issues, and tweak. This was greatly assisted with chatGPT, which would
+# point out points for improvement in the prompt 
+
 SYSTEM = (
     "You are a data science agent investigating synthetic "
     "streaming series data. "
@@ -166,17 +182,22 @@ SPECIALISATION_PHASE_PROMPT = (
 )
 
 SUMMARY_PHASE_PROMPT = (
-    "Provide a short, readable summary of the data and cleaning actions. "
+    "Provide a short, readable summary of the data and cleaning actions in UNDER 300 WORDS "
     "You MUST interpret the results of each generated visualisation. "
     "Explain meaningful patterns, comparisons and their implications. "
-    "Support each finding with computed numerical evidence. "
+    "Support EACH finding with computed numerical evidence. "
     "DO NOT merely list statistics. "
+    "DO NOT confuse statistical outliers with range violations. "
     "Clearly distinguish limitations from findings. "
     "Distinguish retained from removed observations. "
     "Acknowledge the synthetic nature of the dataset. "
     "Avoid unsupported claims of causation or statistical significance. "
-    "You MUST end with NUMERICAL_RESULTS: followed by a flat JSON "
-    "dictionary of EXACTLY 5 numerical results discussed in the summary. "
-    "Use the EXACT supplied keys and values. "
-    "DO NOT invent values, nest dictionaries or write after the JSON."
+    "You MUST end your response with NUMERICAL_RESULTS: "
+    "followed by a flat JSON dictionary of the numerical results "
+    "explicitly cited in your summary, including cleaning statistics. "
+    "Copy EVERY SINGLE individual numerical key-value pairs used in your summary. "
+    "Every value must be an integer or float. "
+    "Preserve numerical keys exactly, including spaces. "
+    "Do not copy the history, phase or limitations objects. "
+    "Do not calculate additional statistics. "
 )

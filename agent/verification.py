@@ -79,9 +79,7 @@ def check_cleaning_decision(before_audit, after_audit, result):
 
     for problem, strategy in result["actions"].items():
         if problem.endswith("_outliers") and strategy == "retain":
-            retained_outliers[problem] = (
-                result["modifications"][problem]["retained_count"]
-            )
+            retained_outliers[problem] = (result["modifications"][problem]["retained_count"])
 
     # Check whether the action consisted entirely of retaining outliers
     only_retained_outliers = (bool(retained_outliers) and 
@@ -110,12 +108,23 @@ def check_cleaning_decision(before_audit, after_audit, result):
                 # did the individual problem improve
                 before_count = len(indices_before[p])
                 after_count = len(indices_after[p])
-                if after_count < before_count:
+                # increase or decrease in outliers doesnt mean problems necessarily improved or worsened 
+                if p.endswith("_outliers"):
+                    if after_count > before_count:
+                        status = "outlier_count_increased"
+                    elif after_count < before_count:
+                        status = "outlier_count_decreased"
+                    else:
+                        status = "outlier_count_unchanged"
+
+                elif after_count < before_count:
                     status = "improved"
                     improved.append(p)
+
                 elif after_count > before_count:
                     status = "worsened"
                     worsened.append(p)
+
                 else:
                     status = "unchanged"
 
@@ -162,6 +171,7 @@ def check_cleaning_decision(before_audit, after_audit, result):
 
 def check_specialisation_decision(context, name, variable):
 
+    # columns relevant to the visualisations we have 
     required_columns = {
         "plot_genre_hours": [
             "primary_genre", "watch_hours", "active_accounts"
@@ -178,12 +188,34 @@ def check_specialisation_decision(context, name, variable):
         ]
     }
 
-    # 1) Is the variable relavant?
-    relevant = variable in required_columns[name]
+    variables = variable.split("_vs_") # LLM sometimes returns the x vs y instead of just a single variable 
+    valid_columns = True
+
+    for column in variables:
+        if column not in context["data"].columns:
+            valid_columns = False
+
+    if not valid_columns:
+        return {
+            "variable": variable,
+            "relevant": None,
+            "affected_percentage": None,
+            "poor_quality": None,
+            "assessment": (
+                "Unable to verify variable relevance because "
+                "the LLM did not identify a valid column name."
+            )
+        }
+
+    # 1) Are the variables relavant to the plot?
+    relevant = True
+    for column in variables:
+        if column not in required_columns[name]:
+            relevant = False
 
     # 2) How many rows have unresolved problems?
     current_audit = context["data_audit"]["current_audit"]
-    affected_rows = set()
+    affected_rows = set() # set prevents counting affected row more than once (chatGPT suggestion)
 
     for audit in current_audit.values():
         for problem, indices in audit["affected_indices"].items():
@@ -192,12 +224,13 @@ def check_specialisation_decision(context, name, variable):
             if problem.endswith("_outliers"):
                 continue
 
-            if (
-                problem.startswith(f"{variable}_")
-                or problem == f"inconsistent_{variable}"
-                or problem == f"series_id_{variable}_inconsistencies"
-            ):
-                affected_rows.update(indices)
+            for column in variables:
+                if (
+                    problem.startswith(f"{column}_")
+                    or problem == f"inconsistent_{column}"
+                    or problem == f"series_id_{column}_inconsistencies"
+                ):
+                    affected_rows.update(indices)
 
     affected_percentage = (
         len(affected_rows) / len(context["data"]) * 100

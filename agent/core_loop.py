@@ -203,11 +203,17 @@ def run_agent(system, config, client, options, output_dir, context):
                 executed_action = proposed_action
 
                 if tool_type == "cleaning":
+                    executed_action = { # addition by chatGPT to show what python actually did vs what LLM requested
+                        "tool_type": tool_type,
+                        "name": name,
+                        "applied_strategies": result["actions"]
+                    }
                     check_of_decision = check_cleaning_decision(current_audit, after_audit, result)
                     context["data_audit"]["cleaning_history"].append({
                         "step": step,
                         "action": proposed_action,
                         "applied_strategies": result["actions"],
+                        "numerical_results": result["numerical_results"],
                         "modifications": result["modifications"],
                         "previous_row_count": result["previous_row_count"],
                         "new_row_count": result["new_row_count"]

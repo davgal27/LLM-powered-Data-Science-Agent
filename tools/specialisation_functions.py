@@ -10,7 +10,7 @@ def specialisation_complete(context):
 
     for entry in context["specialisation"]["specialisation_history"]:
         completed_plots.add(entry["action"]["name"])
-    return len(completed_plots) >= 2
+    return len(completed_plots) >= 3
 
 def eda_numerical(context):
     data = context["data"]
@@ -152,8 +152,8 @@ def eda_correlations(context):
         name = column["name"]
         expected_type = column["dtype"]
 
-        if expected_type not in ["integer", "float", "float_nullable"]:
-            continue # not to be worked on here 
+        if expected_type not in ["integer", "float", "float_nullable", "boolean_as_0_1"]:# spotlight week is bool 
+            continue # not to be worked on here  
 
         if name in schema["column_roles"]["identifier"]:
             continue
@@ -182,7 +182,7 @@ def eda_correlations(context):
         # populate the 2 dicts (numerical results + the statistics)
         for stat_name, value in eda_statistics[pair_name].items():
             if not np.isfinite(value): # defensive check 
-                eda_statistics[name][stat_name] = None 
+                eda_statistics[pair_name][stat_name] = None 
                 continue
             value = round(float(value), 2)
             eda_statistics[pair_name][stat_name] = value
