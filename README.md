@@ -64,10 +64,10 @@ Settings are configurable in `config.json`.
 | Temperature | 0.0 |
 | Seed | 67 |
 | Context size | 4096 |
-| Request timeout | 300 seconds |
-| Wall-clock timeout | 1800 seconds |
+| Request timeout | 350 seconds |
+| Wall-clock timeout | 1200 seconds |
 
-Maximum LLM requests per execution: 12 (This is built into the code and not editable in the json)
+Maximum LLM requests per execution: 12 (This is built into the code and not editable in config.json)
 
 ## Outputs
 
