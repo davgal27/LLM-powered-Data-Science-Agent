@@ -4,7 +4,7 @@
     "model": "qwen3:4b-instruct-2507-q4_K_M",
     "temperature": 0.0,
     "seed": 67,
-    "req_timeout": 300,
-    "wallclock_timeout": 1800,
+    "req_timeout": 350,
+    "wallclock_timeout": 1200,
     "context_size": 4096
 }

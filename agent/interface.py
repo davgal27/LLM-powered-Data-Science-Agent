@@ -46,4 +46,34 @@ def check_schema(schema, data):
         if column["name"] not in data.columns:# dont reject different value, categories, or column ordering, so use not in. 
             raise ValueError(f"The dataset is missing a column specified in the schema!: {column['name']}")
         
+# for debugging purposes (gen almost entirely by chatGPT)
+def print_llm_performance(replies, step=None):
 
+    total_duration = 0
+    load_duration = 0
+    prompt_duration = 0
+    generation_duration = 0
+    input_tokens = 0
+    output_tokens = 0
+
+    for reply in replies:
+        total_duration += reply.total_duration or 0
+        load_duration += reply.load_duration or 0
+        prompt_duration += reply.prompt_eval_duration or 0
+        generation_duration += reply.eval_duration or 0
+        input_tokens += reply.prompt_eval_count or 0
+        output_tokens += reply.eval_count or 0
+
+    if step is None:
+        print("\n===== LLM PERFORMANCE SUMMARY (TOTAL RUN) =====")
+        print(f"Completed LLM requests: {len(replies)}")
+    else:
+        print(f"\n===== LLM PERFORMANCE SUMMARY (STEP {step}) =====")
+
+    print(f"Total: {total_duration / 1e9:.2f} s")
+    print(f"Loading: {load_duration / 1e9:.2f} s")
+    print(f"Prompt processing: {prompt_duration / 1e9:.2f} s")
+    print(f"Generation: {generation_duration / 1e9:.2f} s")
+    print(f"Input tokens: {input_tokens}")
+    print(f"Output tokens: {output_tokens}")
+    print("===============================================")

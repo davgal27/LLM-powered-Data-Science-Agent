@@ -5,7 +5,7 @@
 ## Setup
 Note: Requires Ubuntu 24.04 LTS and the CPS3235 conda environment from the VLE (It is also in this zip)
 
-1. Extract the agent ZIP and open a terminal in the directory containing `run_agent.py`.
+1. Extract the agent ZIP(which you have done if you're reading this) and open a terminal in the directory containing `run_agent.py`.
 
 2. If not created already, create the conda environment: 
     ```bash
