@@ -272,6 +272,3 @@ dependencies:
   - zipp=4.1.2
   - zlib-ng=2.3.3
   - zstd=1.5.7
-  - pip:
-    - ollama>=0.5
-    - anthropic>=0.60
