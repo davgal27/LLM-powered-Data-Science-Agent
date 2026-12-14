@@ -174,11 +174,13 @@ SPECIALISATION_PHASE_PROMPT = (
     "Select an informative visualisation using the EDA statistics. "
     "Consider data quality limitations. "
     "Do not repeat completed visualisations. "
+    "Only cite variables actually used by the selected tool. "
+    "Strong correlation does not imply high data quality. "
     "You MUST use the exact format: "
     "REASONING: variable_name | justification. "
-    "Replace variable_name with an actual column name. "
-    "DO NOT omit the pipe character."
-    "Then call EXACTLY ONE available tool"
+    "Replace variable_name with an actual column name or supplied correlation pair. "
+    "DO NOT omit the pipe character. "
+    "Then call EXACTLY ONE available tool."
 )
 
 SUMMARY_PHASE_PROMPT = (
@@ -192,7 +194,7 @@ SUMMARY_PHASE_PROMPT = (
     "Distinguish retained from removed observations. "
     "Acknowledge the synthetic nature of the dataset. "
     "Avoid unsupported claims of causation or statistical significance. "
-    "You MUST end your response with NUMERICAL_RESULTS: "
+    "You MUST end your response with the exact uppercase marker NUMERICAL_RESULTS: "
     "followed by a flat JSON dictionary of the numerical results "
     "explicitly cited in your summary, including cleaning statistics. "
     "Copy EVERY SINGLE individual numerical key-value pairs used in your summary. "
