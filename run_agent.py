@@ -6,7 +6,7 @@ import httpx
 from pathlib import Path
 import pandas as pd
 from threading import Timer
-from agent.interface import parse_cli_args, is_missing, check_schema
+from agent.interface import parse_cli_args, is_missing, check_schema, print_llm_performance
 from agent.communication import setup_client, SYSTEM
 from agent.core_loop import run_agent, MAX_STEPS
 from agent.output_manager import initialise_output,gen_run_info, gen_cleaned_data, gen_data_audit, gen_summary, gen_llm_trace, gen_specialisation_results
@@ -69,7 +69,8 @@ def main():
             "specialisation": {
                 "eda_statistics" :{},
                 "specialisation_history" : []
-            }
+            },
+            "llm_replies": [] # for printing the summaries 
         }
 
         # wallclock setting
@@ -132,7 +133,8 @@ def main():
     gen_summary(context, final_answer)
 
     print("\n========== OUTPUTS ==========")
-    print(f"Output files saved to: {output_dir}/")   
+    print(f"Output files saved to: {output_dir}/")
+    print_llm_performance(context["llm_replies"])
 
 if __name__ == "__main__":
     main()

@@ -8,6 +8,7 @@ from agent.communication import setup_response, cleaning_messages, specialisatio
 from agent.tool_manager import get_allowed_tools, dispatch_tool, get_tool_type, TOOLS, tool_call_is_text
 from agent.output_manager import log, gen_decision_log, gen_llm_trace
 from tools.cleaning_functions import audit, problems_remain, compact_audit, compact_schema
+from agent.interface import print_llm_performance
 # agent loop adapted from step 7 of the provided notebook
 ''' pseudocode kept for ease of reference while implementing
 history = [user_request] # ignore 
@@ -95,6 +96,7 @@ def run_agent(system, config, client, options, output_dir, context):
         # ============================= RECIEVE WHAT LLM SAID ============================================
         #reply = model(history, tools) -> make one LLM request
         reply = get_reply(config, client, to_give_llm, options, tools, output_dir, step)
+        context["llm_replies"].append(reply) # for printing summaries 
 
 
         # ============================= FINAL ANSWER & SUMMARY ============================================
@@ -112,6 +114,9 @@ def run_agent(system, config, client, options, output_dir, context):
 
             # numerical assertion checking during the final answer
             final_answer = numerical_verification(final_answer, what_python_gave)
+
+            print_llm_performance([reply], step) # performance printing
+
             # return reply.text
             return final_answer
 
@@ -130,7 +135,7 @@ def run_agent(system, config, client, options, output_dir, context):
         for index, request in enumerate(reply.message.tool_calls):
             name = request.function.name
             args = dict(request.function.arguments)
-            print(f"\n========== STEP {step}/{MAX_STEPS} ==========")
+            print(f"\n========================= STEP {step}/{MAX_STEPS} ===========================")
             print(f"MODEL REQUEST: {name}")
             print(f"ARGUMENTS: {json.dumps(args)}")
 
@@ -237,6 +242,7 @@ def run_agent(system, config, client, options, output_dir, context):
                 tool_error = result if is_error else None)
             gen_decision_log(output_dir, step, to_give_llm, proposed_action, executed_action, result, reasoning,
                 is_error, check_of_decision)
-
+            
+        print_llm_performance([reply], step)
     #return "Step budget exhausted"
     return "Stopped: reached the maximum number of rounds."

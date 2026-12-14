@@ -47,7 +47,7 @@ You can specify any directory name or path after --output. The agent will automa
 ### Practical notes: 
 1) The agent typically takes the longest to produce the first message and final message (the summary)
     - For the first message, it takes anywhere from 45 to 90 seconds 
-    - For the summary, the longest i've had it take was 220 seconds (3 min, 40 seconds)
+    - For the summary, the longest i've had it take was 250 seconds (3 min, 40 seconds)
     - In total, the full agent run takes around 8-12 minutes
 
 2) Use a separate output directory for each run by writing a different folder name after --output if previous results need to be preserved!

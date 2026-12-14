@@ -1059,7 +1059,7 @@ def clean_consistency(context, cleaning_plan):
                 print(f"[WARNING]: LLM did not provide a required strategy for {problem_key}")
                 raise ValueError(f"A strategy is required for {problem_key}")
         elif "strategy" in instruction:
-            warning = f"[WARNING]: LLM provided an unnecessary strategy for {problem_key}. Using predetermined strategy instead."
+            warning = f"LLM provided an unnecessary strategy for {problem_key}. Using predetermined strategy instead."
             warnings.append(warning)
             print(f"[WARNING]: {warning}")
 
