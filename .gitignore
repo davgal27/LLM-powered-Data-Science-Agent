@@ -4,5 +4,27 @@ __pycache__
 output/
 tests/
 output_test/
-/D2/peer_agent/
-/D2/inputs/
+# Ignore everything inside D2
+/D2/*
+
+# Allow the evidence directory
+!/D2/evidence/
+
+# Ignore everything inside evidence
+/D2/evidence/*
+
+# Allow the peer evaluation directory
+!/D2/evidence/part_b_peer_agent/
+
+# Ignore everything inside peer evaluation
+/D2/evidence/part_b_peer_agent/*
+
+# Allow ONLY verification
+!/D2/evidence/part_b_peer_agent/verification/
+!/D2/evidence/part_b_peer_agent/verification/**
+
+# Ignore everything inside report
+/report/*
+
+# Keep only the compiled PDF
+!/report/dissertation_main.pdf
