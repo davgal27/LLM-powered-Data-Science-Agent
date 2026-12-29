@@ -28,3 +28,7 @@ output_test/
 
 # Keep only the compiled PDF
 !/report/dissertation_main.pdf
+
+# Ignore Python cache directories at any depth
+**/__pycache__/
+*.pyc
