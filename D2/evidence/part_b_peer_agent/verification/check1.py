@@ -3,10 +3,8 @@ import sys
 import math
 import matplotlib.pyplot as plt
 
-data = pd.read_csv(sys.argv[1])
-
 # luckily, every single check can be adapted from my agent's audit functions 
-def apply_exclusions(data):
+def apply_exclusions(data, remove_duplicates=True):
     filtered_data = data.copy()
     prim_key = ["series_id", "territory", "week_start"]
 
@@ -45,18 +43,31 @@ def apply_exclusions(data):
     filtered_data = filtered_data.drop(index=invalid_key_indices)
 
 
-    # 3) Exact duplicates - adapted from audit_duplicates()
-    exact_duplicates_count = int(filtered_data.duplicated().sum())
-    print("Exact duplicates:", exact_duplicates_count)
-    filtered_data = filtered_data.drop_duplicates()
+    # 3) Conflicting keys - adapted from audit_duplicates()
+    # we also need to find a way to ignore the duplicates and only find conflicts (for check 2!)
+    # chatGPT was used for some of the syntax and logic
+    no_dup_data = filtered_data.drop_duplicates() # work without the duplicates
 
+    conflicts = no_dup_data[no_dup_data.duplicated(subset=prim_key, keep=False)] # get true conflicts
+    conflicting_keys = set(conflicts[prim_key].itertuples(index=False, name=None)) # and their keys
 
-    # 4) Conflicting keys - adapted from audit_duplicates()
-    conflicting_indices = filtered_data[filtered_data.duplicated(subset=prim_key, keep=False)].index.tolist()
+    conflicting_indices = []
+    for index, record in filtered_data.iterrows():
+        key = (record["series_id"], record["territory"], record["week_start"])
+        if key in conflicting_keys:
+            conflicting_indices.append(index)
+
     print("Rows with conflicting keys:", len(conflicting_indices))
     filtered_data = filtered_data.drop(index=conflicting_indices)
 
-    # 5) Missing watch_hours - adapted from audit_missing_vals()
+    # 4) Exact duplicates - adapted from audit_duplicates()
+    exact_duplicates_count = int(filtered_data.duplicated().sum())
+    print("Exact duplicates:", exact_duplicates_count)
+    if remove_duplicates == True:
+        filtered_data = filtered_data.drop_duplicates()
+
+
+    # 5) Missing watch_hours -adapted from audit_missing_vals()
     missing_hours_indices = []
     for index, value in filtered_data["watch_hours"].items():
         if pd.isna(value):
@@ -69,6 +80,8 @@ def apply_exclusions(data):
     # 6) Invalid watch_hours - adapted from audit_sus_values()
     invalid_hours_indices = []
     for index, value in filtered_data["watch_hours"].items():
+        if pd.isna(value):
+            continue # dont handle missing values here 
         try:
             num = float(value)
         except (ValueError, TypeError):
@@ -83,7 +96,6 @@ def apply_exclusions(data):
 
     return filtered_data
 
-filtered_data = apply_exclusions(data)
 def calculate_week_variability(data):
     weekly_wh_medians = []
     weeks = sorted(data["week_start"].unique())
@@ -98,33 +110,36 @@ def calculate_territory_variability(data):
         territory_wh_medians.append((data[data["territory"] == territory]["watch_hours"]).median())
     return territory_wh_medians # also a list 
 
-weekly_wh_medians = calculate_week_variability(filtered_data)
-territory_wh_medians = calculate_territory_variability(filtered_data)
 
-print("\nWEEKLY VARIABILITY")
+def run_check1(data):
+    filtered_data = apply_exclusions(data)
+    weekly_wh_medians = calculate_week_variability(filtered_data)
+    territory_wh_medians = calculate_territory_variability(filtered_data)
 
-print("First week:", weekly_wh_medians[0], "| Peer: 57490")
-print("Last week:", weekly_wh_medians[-1], "| Peer: 67231")
-print("Lowest median:", min(weekly_wh_medians), "| Peer: 51553")
-print("Highest median:", max(weekly_wh_medians), "| Peer: 77477")
+    print("\nWEEKLY VARIABILITY")
 
-print("\nTERRITORY VARIABILITY")
-print("Lowest median:", min(territory_wh_medians), "| Peer: 2797.8")
-print("Highest median:", max(territory_wh_medians), "| Peer: 270240")
+    print("First week:", weekly_wh_medians[0], "| Peer: 57490")
+    print("Last week:", weekly_wh_medians[-1], "| Peer: 67231")
+    print("Lowest median:", min(weekly_wh_medians), "| Peer: 51553")
+    print("Highest median:", max(weekly_wh_medians), "| Peer: 77477")
 
-# the claim is that watch hours varies by weeks...
-fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-axes[0].plot(weekly_wh_medians)
-axes[0].set_xlabel("Week")
-axes[0].set_ylabel("Median watch_hours")
-axes[0].set_title("Weekly Median watch_hours")
+    print("\nTERRITORY VARIABILITY")
+    print("Lowest median:", min(territory_wh_medians), "| Peer: 2797.8")
+    print("Highest median:", max(territory_wh_medians), "| Peer: 270240")
 
-# ... and by territory 
-territories = sorted(filtered_data["territory"].unique())
-axes[1].bar(territories, territory_wh_medians)
-axes[1].set_xlabel("Territory")
-axes[1].set_ylabel("Median watch_hours")
-axes[1].set_title("Territory Median watch_hours")
+    # the claim is that watch hours varies by weeks...
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    axes[0].plot(weekly_wh_medians)
+    axes[0].set_xlabel("Week")
+    axes[0].set_ylabel("Median watch_hours")
+    axes[0].set_title("Weekly Median watch_hours")
 
-plt.tight_layout()
-plt.show()
+    # ... and by territory 
+    territories = sorted(filtered_data["territory"].unique())
+    axes[1].bar(territories, territory_wh_medians)
+    axes[1].set_xlabel("Territory")
+    axes[1].set_ylabel("Median watch_hours")
+    axes[1].set_title("Territory Median watch_hours")
+
+    plt.tight_layout()
+    plt.show()
