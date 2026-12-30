@@ -45,6 +45,7 @@ import pandas as pd
 import sys
 import math
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 # luckily, every single check can be adapted from my agent's audit functions 
 def apply_exclusions(data, remove_duplicates=True):
@@ -185,4 +186,9 @@ def run_check1(data):
     axes[1].set_title("Territory Median watch_hours")
 
     plt.tight_layout()
+    # save the figures
+    output_dir = Path(__file__).parent / "figures_generated"
+    output_dir.mkdir(exist_ok=True)
+
+    plt.savefig(output_dir / "check1_variability.png", dpi=150)
     plt.show()

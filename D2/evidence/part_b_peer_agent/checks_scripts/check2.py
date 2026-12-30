@@ -28,6 +28,7 @@ from check1 import apply_exclusions, calculate_week_variability, calculate_terri
 import pandas as pd
 import sys
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 def run_check2(data):
     baseline = apply_exclusions(data)
@@ -68,7 +69,7 @@ def run_check2(data):
 
     # Compare the weekly and territory medians visually
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    
+
     # weekly variation plot
     axes[0].plot(baseline_weekly, label="Baseline")
     axes[0].plot(duplicates_weekly, label="Keep duplicates", linestyle="--")
@@ -94,5 +95,9 @@ def run_check2(data):
     axes[1].set_title("Effect of Retaining Duplicates by Territory")
 
     plt.tight_layout()
+    output_dir = Path(__file__).parent / "figures_generated"
+    output_dir.mkdir(exist_ok=True)
+
+    plt.savefig(output_dir / "check2_duplicate_retention.png", dpi=150)
     plt.show()
 
