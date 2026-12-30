@@ -14,5 +14,4 @@ def run_czechs():
     print("\n========== B2.2 ==========")
     run_check2(data)
 
-# actually execute the checks
 run_czechs()
