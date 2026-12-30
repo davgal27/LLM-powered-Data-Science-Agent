@@ -1,3 +1,46 @@
+'''
+CLAIM: Findings show variability in watch hours across territories and weeks. (request 5)
+
+We aim to investigate:
+Do the findings support the LLM's claim that watch hours vary across territories and weeks?
+
+=============================================================================================
+
+To get a fair insight to this claim, we need to see what numbers the LLM recieved before making the claim:
+
+The agent's generated report, under "## Findings" in summary.md, states:
+- Finding 1:
+    Across 28 observed weeks, median watch_hours ranged from
+    51553 to 77477 (first: 57490, last: 67231).
+
+- Finding 4:
+    Territory median watch_hours ranged from 2797.8 to 270240.
+
+These Python-generated findings were returned in the executed select_investigation outcome (request 4),
+and subsequently supplied to the LLM in request 5.
+
+=============================================================================================
+
+For fair comparison, we must apply any exclusion rules previously performed beforehand during EDA:
+
+According to the executed tool's reported results:
+
+- Missing observation keys:          0
+- Invalid observation keys:         12
+- Conflicting observation keys:      0
+- Redundant exact copies:          28
+- Missing watch_hours:            214
+- Invalid watch_hours:             13
+
+Total excluded: 267
+Observations used: 4969
+
+After verifying that post the post-exclusion dataset matches the above, we calculate:
+    1) The weekly watch_hour median
+    2) The territorial watch hour median
+
+'''
+
 import pandas as pd
 import sys
 import math
