@@ -1,34 +1,32 @@
 data/README_student.md
 .vscode
-__pycache__
 output/
 tests/
 output_test/
-# Ignore everything inside D2
+
+# Ignore D2
 /D2/*
 
-# Allow the evidence directory
+# Allow evidence
 !/D2/evidence/
-
-# Ignore everything inside evidence
 /D2/evidence/*
 
-# Allow the peer evaluation directory
+# Part A: allow only dataset variation scripts
+!/D2/evidence/part_a_development/
+/D2/evidence/part_a_development/*
+!/D2/evidence/part_a_development/ds_variation_scripts/
+!/D2/evidence/part_a_development/ds_variation_scripts/**
+
+# Part B: allow only check scripts
 !/D2/evidence/part_b_peer_agent/
-
-# Ignore everything inside peer evaluation
 /D2/evidence/part_b_peer_agent/*
+!/D2/evidence/part_b_peer_agent/checks_scripts/
+!/D2/evidence/part_b_peer_agent/checks_scripts/**
 
-# Allow ONLY verification
-!/D2/evidence/part_b_peer_agent/verification/
-!/D2/evidence/part_b_peer_agent/verification/**
-
-# Ignore everything inside report
+# Report: keep only PDF
 /report/*
-
-# Keep only the compiled PDF
 !/report/dissertation_main.pdf
 
-# Ignore Python cache directories at any depth
+# Python cache files
 **/__pycache__/
 *.pyc
