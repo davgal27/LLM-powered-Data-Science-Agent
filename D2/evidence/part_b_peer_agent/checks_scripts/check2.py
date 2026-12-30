@@ -68,7 +68,7 @@ def run_check2(data):
 
     # Compare the weekly and territory medians visually
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-
+    
     # weekly variation plot
     axes[0].plot(baseline_weekly, label="Baseline")
     axes[0].plot(duplicates_weekly, label="Keep duplicates", linestyle="--")
@@ -84,13 +84,11 @@ def run_check2(data):
     for index in range(len(territories)):
         original = baseline_territory[index]
         with_dups = duplicates_territory[index]
-
         percentage = (with_dups - original) / original * 100
         territory_changes.append(percentage)
 
     axes[1].bar(territories, territory_changes)
     axes[1].axhline(0, color="black", linewidth=1)
-
     axes[1].set_xlabel("Territory")
     axes[1].set_ylabel("Change in median watch_hours (%)")
     axes[1].set_title("Effect of Retaining Duplicates by Territory")
